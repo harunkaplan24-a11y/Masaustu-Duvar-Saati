@@ -64,7 +64,7 @@ class AlarmPopup(QWidget):
         self.setFixedSize(360, 270)
         self.setStyleSheet("background:#fff8e8;")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 10, 18, 14)
+        layout.setContentsMargins(18, 150, 18, 12)
         self.message = QLabel(reminder or "Hatırlatma zamanı!")
         self.message.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.message.setWordWrap(True)
