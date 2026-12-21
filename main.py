@@ -176,8 +176,11 @@ class AnalogClock(QWidget):
             | Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setFixedSize(190, 190)
+        self.setFixedSize(310, 210)
+        self.setMouseTracking(True)
         self.drag_offset = QPoint()
+        self.pointer_pos = QPoint(-1000, -1000)
+        self.plant_sway = 0.0
         self.alarms = []
         self.fired_alarms = set()
         self.active_popups = []
@@ -188,6 +191,12 @@ class AnalogClock(QWidget):
         self.show()
 
     def tick(self):
+        # İmleç çiçeğin yanına gelince hafifçe sallanma efekti.
+        px = self.pointer_pos.x() - 95
+        py = self.pointer_pos.y() - 105
+        distance = math.hypot(px - 153, py - 5)
+        strength = max(0.0, min(1.0, (115 - distance) / 75))
+        self.plant_sway = math.sin(time.monotonic() * 4.2) * 7.0 * strength
         self.update()
         now = datetime.now()
         for alarm in self.alarms:
@@ -203,8 +212,7 @@ class AnalogClock(QWidget):
         now = datetime.now()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.translate(self.width() / 2, self.height() / 2)
-        painter.scale(side / 190.0, side / 190.0)
+        painter.translate(95, 105)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(15, 20, 28, 185))
         painter.drawEllipse(-88, -88, 176, 176)
@@ -243,9 +251,42 @@ class AnalogClock(QWidget):
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(255, 105, 95))
         painter.drawEllipse(-4, -4, 8, 8)
+
+        # Saksı ve üç çiçek: imleç yaklaşınca saplar nazikçe sallanır.
+        painter.save()
+        painter.translate(153, 5)
+        painter.rotate(self.plant_sway)
+        painter.setPen(QPen(QColor("#347a4b"), 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.drawLine(-22, 66, -28, -42)
+        painter.drawLine(0, 66, 3, -58)
+        painter.drawLine(22, 66, 29, -34)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor("#4f9b61"))
+        painter.drawEllipse(-34, 20, 19, 9)
+        painter.drawEllipse(7, 7, 20, 9)
+        painter.drawEllipse(-8, 39, 19, 9)
+        def flower(cx, cy, petal_color):
+            painter.setBrush(QColor(petal_color))
+            for dx, dy in ((0, -10), (10, 0), (0, 10), (-10, 0), (7, -7), (-7, -7)):
+                painter.drawEllipse(cx + dx - 6, cy + dy - 6, 12, 12)
+            painter.setBrush(QColor("#f4c542"))
+            painter.drawEllipse(cx - 5, cy - 5, 10, 10)
+        flower(-28, -44, "#f28ca8")
+        flower(3, -60, "#f6d66b")
+        flower(29, -36, "#b69ae8")
+        painter.restore()
+        # Renkli, hafif parlak saksı
+        painter.setPen(QPen(QColor("#9c5737"), 1))
+        painter.setBrush(QColor("#d77d50"))
+        painter.drawPolygon([QPoint(119, 68), QPoint(187, 68), QPoint(178, 105), QPoint(128, 105)])
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor("#f0a16e"))
+        painter.drawRoundedRect(115, 63, 76, 10, 4, 4)
+        painter.setBrush(QColor("#a85f40"))
+        painter.drawEllipse(146, 82, 14, 5)
         painter.end()
 
-    def mousePressEvent(self, event):
+    def mouseMoveEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
             self.drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
             event.accept()
