@@ -7,13 +7,13 @@ import threading
 import time
 import winreg
 from datetime import datetime, timedelta
-from PySide6.QtCore import Qt, QTimer, QPoint, QTime, QByteArray, QRectF
+from PySide6.QtCore import Qt, QTimer, QPoint, QTime, QDate, QByteArray, QRectF
 from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QAction, QFont, QPixmap, QPainterPath
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication, QWidget, QMenu, QMessageBox, QDialog, QTimeEdit,
     QLineEdit, QListWidget, QPushButton, QVBoxLayout, QHBoxLayout, QLabel,
-    QSlider, QFileDialog, QComboBox
+    QSlider, QFileDialog, QComboBox, QDateEdit
 )
 
 APP_NAME = "MasaustuDuvarSaati"
@@ -263,8 +263,14 @@ class AlarmManager(QDialog):
         self.time_edit = QTimeEdit()
         self.time_edit.setDisplayFormat("HH:mm")
         self.time_edit.setTime(QTime.currentTime().addSecs(60))
+        self.date_edit = QDateEdit()
+        self.date_edit.setCalendarPopup(True)
+        self.date_edit.setDisplayFormat("dd.MM.yyyy")
+        self.date_edit.setDate(QDate.currentDate())
+        self.date_edit.setToolTip("Alarmın çalacağı tarih")
         self.note_edit = QLineEdit()
         self.note_edit.setPlaceholderText("Hatırlatma notu (isteğe bağlı)")
+        row.addWidget(self.date_edit)
         row.addWidget(self.time_edit)
         row.addWidget(self.note_edit, 1)
         layout.addLayout(row)
@@ -298,13 +304,19 @@ class AlarmManager(QDialog):
     def refresh_list(self):
         self.list_widget.clear()
         for alarm in self.alarms:
-            self.list_widget.addItem(f'{alarm["time"]}  —  {alarm["note"] or "Hatırlatma"}')
+            alarm_date = alarm.get("date", "Her gün")
+            self.list_widget.addItem(f'{alarm_date}  {alarm["time"]}  —  {alarm["note"] or "Hatırlatma"}')
 
     def add_alarm(self):
-        item = {"time": self.time_edit.time().toString("HH:mm"), "note": self.note_edit.text().strip()}
+        item = {
+            "date": self.date_edit.date().toString("yyyy-MM-dd"),
+            "time": self.time_edit.time().toString("HH:mm"),
+            "note": self.note_edit.text().strip()
+        }
         if item not in self.alarms:
             self.alarms.append(item)
-            self.alarms.sort(key=lambda a: a["time"])
+            self.alarms.sort(key=lambda a: (a.get("date", ""), a["time"]))
+            self.parent().persist_settings()
             self.refresh_list()
             self.note_edit.clear()
 
@@ -312,6 +324,7 @@ class AlarmManager(QDialog):
         index = self.list_widget.currentRow()
         if index >= 0:
             del self.alarms[index]
+            self.parent().persist_settings()
             self.refresh_list()
 
 
@@ -341,7 +354,7 @@ class AnalogClock(QWidget):
         self.pot_color = self.settings.get("pot_color", "#d77d50")
         self.watering_until = 0.0
         self.watering_animation_until = 0.0
-        self.alarms = []
+        self.alarms = list(self.settings.get("alarms", []))
         self.alarms_enabled = False
         self.fired_alarms = set()
         self.hourly_chimes = set()
@@ -396,7 +409,7 @@ class AnalogClock(QWidget):
             self.persist_settings()
 
     def persist_settings(self):
-        save_settings({"scale": self.clock_scale, "clock_color": self.clock_bg.name(), "background_image": self.background_image, "plant_growth": self.plant_growth, "plant_last_watered": self.plant_last_watered, "plant_water_level": self.plant_water_level, "plant_overwater_count": self.plant_overwater_count, "pot_color": self.pot_color})
+        save_settings({"scale": self.clock_scale, "clock_color": self.clock_bg.name(), "background_image": self.background_image, "plant_growth": self.plant_growth, "plant_last_watered": self.plant_last_watered, "plant_water_level": self.plant_water_level, "plant_overwater_count": self.plant_overwater_count, "pot_color": self.pot_color, "alarms": self.alarms})
 
     def water_plant(self):
         now = time.time()
@@ -432,7 +445,7 @@ class AnalogClock(QWidget):
 
     def plant_vomiting(self):
         still_recovering = (time.time() - self.plant_last_watered) < 600
-        return self.plant_overwater_count >= 6 and still_recovering
+        return self.plant_overwater_count >= 4 and still_recovering
 
     def manage_settings(self):
         ClockSettingsDialog(self).exec()
@@ -458,8 +471,11 @@ class AnalogClock(QWidget):
         # Kullanıcı alarm sayfasından etkinleştirdikten sonra kişisel alarmlar çalışır.
         if self.alarms_enabled:
             for alarm in self.alarms:
-                key = (now.date().isoformat(), alarm["time"])
-                if now.strftime("%H:%M") == alarm["time"] and key not in self.fired_alarms:
+                alarm_date = alarm.get("date")
+                # Tarihsiz eski alarmlar günlük; tarih seçilenler yalnızca o gün çalar.
+                date_matches = (not alarm_date) or (alarm_date == now.date().isoformat())
+                key = (alarm_date or "daily", now.date().isoformat(), alarm["time"])
+                if date_matches and now.strftime("%H:%M") == alarm["time"] and key not in self.fired_alarms:
                     self.fired_alarms.add(key)
                     popup = AlarmPopup(alarm["note"])
                     self.active_popups.append(popup)
@@ -572,17 +588,27 @@ class AnalogClock(QWidget):
             painter.setPen(QPen(QColor("#a66d28"), 1.4))
             painter.setBrush(QColor("#ffdf62"))
             painter.drawEllipse(-radius * 0.76, -radius * 0.76, radius * 1.52, radius * 1.52)
-            painter.setPen(QPen(QColor("#ffffff"), 1.2))
-            painter.setBrush(QColor("#ffffff"))
-            painter.drawEllipse(-radius * 0.43, -radius * 0.27, radius * 0.34, radius * 0.43)
-            painter.drawEllipse(radius * 0.10, -radius * 0.27, radius * 0.34, radius * 0.43)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor("#24352a"))
-            painter.drawEllipse(-radius * 0.34, -radius * 0.14, radius * 0.17, radius * 0.25)
-            painter.drawEllipse(radius * 0.19, -radius * 0.14, radius * 0.17, radius * 0.25)
-            painter.setBrush(QColor("#ffffff"))
-            painter.drawEllipse(-radius * 0.31, -radius * 0.12, radius * 0.07, radius * 0.08)
-            painter.drawEllipse(radius * 0.22, -radius * 0.12, radius * 0.07, radius * 0.08)
+            if vomiting:
+                # Aşırı sulamada gözler X olur; 10 dakika sonra normal yüze döner.
+                painter.setPen(QPen(QColor("#26352d"), max(2, radius * 0.085),
+                                    Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                for ex in (-radius * 0.26, radius * 0.26):
+                    painter.drawLine(QPoint(int(ex-radius*0.10), int(-radius*0.19)),
+                                     QPoint(int(ex+radius*0.10), int(radius*0.01)))
+                    painter.drawLine(QPoint(int(ex+radius*0.10), int(-radius*0.19)),
+                                     QPoint(int(ex-radius*0.10), int(radius*0.01)))
+            else:
+                painter.setPen(QPen(QColor("#ffffff"), 1.2))
+                painter.setBrush(QColor("#ffffff"))
+                painter.drawEllipse(-radius * 0.43, -radius * 0.27, radius * 0.34, radius * 0.43)
+                painter.drawEllipse(radius * 0.10, -radius * 0.27, radius * 0.34, radius * 0.43)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor("#24352a"))
+                painter.drawEllipse(-radius * 0.34, -radius * 0.14, radius * 0.17, radius * 0.25)
+                painter.drawEllipse(radius * 0.19, -radius * 0.14, radius * 0.17, radius * 0.25)
+                painter.setBrush(QColor("#ffffff"))
+                painter.drawEllipse(-radius * 0.31, -radius * 0.12, radius * 0.07, radius * 0.08)
+                painter.drawEllipse(radius * 0.22, -radius * 0.12, radius * 0.07, radius * 0.08)
             painter.setPen(QPen(QColor("#8a4b32"), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             if vomiting:
                 # Çok fazla sulanınca kusma efekti.
@@ -591,9 +617,15 @@ class AnalogClock(QWidget):
                 painter.setBrush(QColor("#78b957"))
                 painter.drawEllipse(QRectF(radius * 0.48, radius * 0.28, radius * 0.22, radius * 0.36))
                 painter.drawEllipse(QRectF(radius * 0.57, radius * 0.48, radius * 0.15, radius * 0.22))
-                painter.setPen(QPen(QColor("#75a85a"), 2))
-                painter.drawPoint(int(-radius * 0.55), int(radius * 0.18))
-                painter.drawPoint(int(radius * 0.55), int(radius * 0.18))
+                # Ağızdan aşağı akan belirgin yeşil kusmuk damlaları.
+                painter.setPen(QPen(QColor("#5b963d"), 2))
+                painter.drawLine(QPoint(int(radius*0.43), int(radius*0.42)),
+                                 QPoint(int(radius*0.62), int(radius*0.88)))
+                painter.drawLine(QPoint(int(radius*0.62), int(radius*0.88)),
+                                 QPoint(int(radius*0.72), int(radius*0.95)))
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor("#78b957"))
+                painter.drawEllipse(QRectF(radius*0.57, radius*0.82, radius*0.18, radius*0.25))
             elif sad_face:
                 # İki gün susuz kalınca veya fazla su alınca üzgün yüz.
                 painter.drawArc(QRectF(-radius * 0.24, radius * 0.12, radius * 0.48, radius * 0.32), 20 * 16, 140 * 16)
