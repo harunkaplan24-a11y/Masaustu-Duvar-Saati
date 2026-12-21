@@ -13,7 +13,7 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication, QWidget, QMenu, QMessageBox, QDialog, QTimeEdit,
     QLineEdit, QListWidget, QPushButton, QVBoxLayout, QHBoxLayout, QLabel,
-    QSlider, QFileDialog
+    QSlider, QFileDialog, QComboBox
 )
 
 APP_NAME = "MasaustuDuvarSaati"
@@ -50,7 +50,7 @@ def set_startup(enabled):
 
 
 def load_settings():
-    defaults = {"scale": 1.0, "clock_color": "#0f141c", "background_image": ""}
+    defaults = {"scale": 1.0, "clock_color": "#0f141c", "background_image": "", "pot_color": "#d77d50"}
     try:
         with open(CONFIG_FILE, "r", encoding="utf-8") as file:
             saved = json.load(file)
@@ -85,6 +85,22 @@ class ClockSettingsDialog(QDialog):
         self.slider.setValue(round(parent.clock_scale * 100))
         self.slider.valueChanged.connect(lambda value: self.size_label.setText(f"%{value}"))
         layout.addWidget(self.slider)
+        layout.addWidget(QLabel("Saksı rengi"))
+        self.pot_color_combo = QComboBox()
+        for label, color in [
+            ("Terracotta", "#d77d50"),
+            ("Kiremit", "#b85f45"),
+            ("Krem", "#e6c89b"),
+            ("Pastel pembe", "#df9eae"),
+            ("Adaçayı yeşili", "#8da98b"),
+            ("Lacivert", "#58758f"),
+            ("Mor", "#9b7bb5"),
+        ]:
+            self.pot_color_combo.addItem(label, color)
+        current_color = parent.pot_color
+        color_index = self.pot_color_combo.findData(current_color)
+        self.pot_color_combo.setCurrentIndex(max(0, color_index))
+        layout.addWidget(self.pot_color_combo)
         photo_button = QPushButton("Saat arka plan fotoğrafını seç")
         photo_button.clicked.connect(self.choose_photo)
         layout.addWidget(photo_button)
@@ -122,7 +138,9 @@ class ClockSettingsDialog(QDialog):
 
     def apply_settings(self):
         self.clock.set_clock_scale(self.slider.value() / 100.0)
+        self.clock.pot_color = self.pot_color_combo.currentData()
         self.clock.persist_settings()
+        self.clock.update()
         self.accept()
 
 
@@ -319,6 +337,7 @@ class AnalogClock(QWidget):
         self.plant_growth = max(0, min(10, int(self.settings.get("plant_growth", 0))))
         self.plant_last_watered = float(self.settings.get("plant_last_watered", time.time()))
         self.plant_water_level = max(0.0, min(10.0, float(self.settings.get("plant_water_level", 0.0))))
+        self.pot_color = self.settings.get("pot_color", "#d77d50")
         self.watering_until = 0.0
         self.watering_animation_until = 0.0
         self.alarms = []
@@ -376,7 +395,7 @@ class AnalogClock(QWidget):
             self.persist_settings()
 
     def persist_settings(self):
-        save_settings({"scale": self.clock_scale, "clock_color": self.clock_bg.name(), "background_image": self.background_image, "plant_growth": self.plant_growth, "plant_last_watered": self.plant_last_watered, "plant_water_level": self.plant_water_level})
+        save_settings({"scale": self.clock_scale, "clock_color": self.clock_bg.name(), "background_image": self.background_image, "plant_growth": self.plant_growth, "plant_last_watered": self.plant_last_watered, "plant_water_level": self.plant_water_level, "pot_color": self.pot_color})
 
     def water_plant(self):
         now = time.time()
@@ -584,18 +603,20 @@ class AnalogClock(QWidget):
         painter.restore()
 
         # Saksı belirgin biçimde genişletildi; dört çiçeğin tamamı saksının üzerinde dengeli durur.
-        pot_growth = growth * 8
-        painter.setPen(QPen(QColor("#9c5737"), 1.5))
-        painter.setBrush(QColor("#d77d50"))
+        # Saksı çiçeklerin genişliğine göre daha kompakt tutuldu.
+        pot_growth = growth * 3
+        pot = QColor(self.pot_color)
+        painter.setPen(QPen(pot.darker(145), 1.5))
+        painter.setBrush(pot)
         painter.drawPolygon([
-            QPoint(int(76-pot_growth), 68), QPoint(int(230+pot_growth), 68),
-            QPoint(int(211+pot_growth), 123), QPoint(int(95-pot_growth), 123)
+            QPoint(int(91-pot_growth), 70), QPoint(int(215+pot_growth), 70),
+            QPoint(int(202+pot_growth), 116), QPoint(int(104-pot_growth), 116)
         ])
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#f0a16e"))
-        painter.drawRoundedRect(int(70-pot_growth), 60, int(166+pot_growth*2), 15, 6, 6)
-        painter.setBrush(QColor("#a85f40"))
-        painter.drawEllipse(144, 98, 20, 6)
+        painter.setBrush(pot.lighter(118))
+        painter.drawRoundedRect(int(86-pot_growth), 63, int(134+pot_growth*2), 12, 5, 5)
+        painter.setBrush(pot.darker(125))
+        painter.drawEllipse(144, 98, 18, 5)
 
         # Sulama kabı yalnızca sulama sırasında çiçeğin dibinde görünür.
         if time.monotonic() < self.watering_until:
