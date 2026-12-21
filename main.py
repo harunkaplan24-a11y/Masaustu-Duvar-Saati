@@ -549,19 +549,19 @@ class AnalogClock(QWidget):
         flower(-22, 20, "#f3a51d", 19, 8)
         painter.restore()
 
-        # Saksı büyütüldü; çiçeklerin sapları ve yaprakları saksının içinde kalır.
-        pot_growth = growth * 7
-        painter.setPen(QPen(QColor("#9c5737"), 1))
+        # Saksı belirgin biçimde genişletildi; dört çiçeğin tamamı saksının üzerinde dengeli durur.
+        pot_growth = growth * 8
+        painter.setPen(QPen(QColor("#9c5737"), 1.5))
         painter.setBrush(QColor("#d77d50"))
         painter.drawPolygon([
-            QPoint(int(105-pot_growth), 68), QPoint(int(201+pot_growth), 68),
-            QPoint(int(190+pot_growth), 119), QPoint(int(116-pot_growth), 119)
+            QPoint(int(76-pot_growth), 68), QPoint(int(230+pot_growth), 68),
+            QPoint(int(211+pot_growth), 123), QPoint(int(95-pot_growth), 123)
         ])
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor("#f0a16e"))
-        painter.drawRoundedRect(int(99-pot_growth), 62, int(108+pot_growth*2), 12, 5, 5)
+        painter.drawRoundedRect(int(70-pot_growth), 60, int(166+pot_growth*2), 15, 6, 6)
         painter.setBrush(QColor("#a85f40"))
-        painter.drawEllipse(146, 91, 14, 5)
+        painter.drawEllipse(144, 98, 20, 6)
 
         # Sulama kabı yalnızca sulama sırasında çiçeğin dibinde görünür.
         if time.monotonic() < self.watering_until:
