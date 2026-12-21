@@ -337,6 +337,7 @@ class AnalogClock(QWidget):
         self.plant_growth = max(0, min(10, int(self.settings.get("plant_growth", 0))))
         self.plant_last_watered = float(self.settings.get("plant_last_watered", time.time()))
         self.plant_water_level = max(0.0, min(10.0, float(self.settings.get("plant_water_level", 0.0))))
+        self.plant_overwater_count = max(0, int(self.settings.get("plant_overwater_count", 0)))
         self.pot_color = self.settings.get("pot_color", "#d77d50")
         self.watering_until = 0.0
         self.watering_animation_until = 0.0
@@ -395,12 +396,17 @@ class AnalogClock(QWidget):
             self.persist_settings()
 
     def persist_settings(self):
-        save_settings({"scale": self.clock_scale, "clock_color": self.clock_bg.name(), "background_image": self.background_image, "plant_growth": self.plant_growth, "plant_last_watered": self.plant_last_watered, "plant_water_level": self.plant_water_level, "pot_color": self.pot_color})
+        save_settings({"scale": self.clock_scale, "clock_color": self.clock_bg.name(), "background_image": self.background_image, "plant_growth": self.plant_growth, "plant_last_watered": self.plant_last_watered, "plant_water_level": self.plant_water_level, "plant_overwater_count": self.plant_overwater_count, "pot_color": self.pot_color})
 
     def water_plant(self):
         now = time.time()
         hours_since_water = max(0.0, (now - self.plant_last_watered) / 3600.0)
         self.plant_water_level = max(0.0, self.plant_water_level - hours_since_water / 6.0) + 1.0
+        # Üst üste 10 dakika içinde yapılan sulamaları say; ilk üçünde yüz üzülmez.
+        if now - self.plant_last_watered <= 600:
+            self.plant_overwater_count += 1
+        else:
+            self.plant_overwater_count = 1
         self.plant_growth = min(10, self.plant_growth + 1)
         self.plant_last_watered = now
         self.watering_until = time.monotonic() + 2.5
@@ -420,13 +426,13 @@ class AnalogClock(QWidget):
         return max(0.0, self.plant_water_level - hours_since_water / 6.0)
 
     def plant_overwater(self):
-        # Fazla sulamanın tüm olumsuz yüz ifadeleri 10 dakika sonra düzelir.
+        # İlk üç sulamada yüz normal kalır; dördüncü ve sonraki sık sulamalarda üzülür.
         still_recovering = (time.time() - self.plant_last_watered) < 600
-        return self.current_water_level() >= 4.0 and still_recovering
+        return self.plant_overwater_count >= 4 and still_recovering
 
     def plant_vomiting(self):
         still_recovering = (time.time() - self.plant_last_watered) < 600
-        return self.current_water_level() >= 5.5 and still_recovering
+        return self.plant_overwater_count >= 6 and still_recovering
 
     def manage_settings(self):
         ClockSettingsDialog(self).exec()
