@@ -1,5 +1,7 @@
 import math
 import sys
+import os
+import json
 import threading
 import time
 import winreg
@@ -8,10 +10,13 @@ from PySide6.QtCore import Qt, QTimer, QPoint, QTime
 from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QAction, QFont
 from PySide6.QtWidgets import (
     QApplication, QWidget, QMenu, QMessageBox, QDialog, QTimeEdit,
-    QLineEdit, QListWidget, QPushButton, QVBoxLayout, QHBoxLayout, QLabel
+    QLineEdit, QListWidget, QPushButton, QVBoxLayout, QHBoxLayout, QLabel,
+    QSlider, QColorDialog
 )
 
 APP_NAME = "MasaustuDuvarSaati"
+CONFIG_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), APP_NAME)
+CONFIG_FILE = os.path.join(CONFIG_DIR, "settings.json")
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
@@ -41,12 +46,68 @@ def set_startup(enabled):
                 pass
 
 
+
+def load_settings():
+    defaults = {"scale": 1.0, "clock_color": "#0f141c"}
+    try:
+        with open(CONFIG_FILE, "r", encoding="utf-8") as file:
+            saved = json.load(file)
+        if isinstance(saved, dict):
+            defaults.update(saved)
+    except (OSError, ValueError):
+        pass
+    return defaults
+
+
+def save_settings(settings):
+    try:
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        with open(CONFIG_FILE, "w", encoding="utf-8") as file:
+            json.dump(settings, file, ensure_ascii=False, indent=2)
+    except OSError:
+        pass
+
+
+class ClockSettingsDialog(QDialog):
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.clock = parent
+        self.setWindowTitle("Saat görünümü")
+        self.setMinimumWidth(320)
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("Saat boyutu"))
+        self.size_label = QLabel(f"%{round(parent.clock_scale * 100)}")
+        layout.addWidget(self.size_label)
+        self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.slider.setRange(70, 160)
+        self.slider.setValue(round(parent.clock_scale * 100))
+        self.slider.valueChanged.connect(lambda value: self.size_label.setText(f"%{value}"))
+        layout.addWidget(self.slider)
+        color_button = QPushButton("Saat arka plan rengini değiştir")
+        color_button.clicked.connect(self.choose_color)
+        layout.addWidget(color_button)
+        done = QPushButton("Uygula ve saate dön")
+        done.clicked.connect(self.apply_settings)
+        layout.addWidget(done)
+
+    def choose_color(self):
+        chosen = QColorDialog.getColor(self.clock.clock_bg, self, "Saat arka plan rengi")
+        if chosen.isValid():
+            self.clock.clock_bg = chosen
+            self.clock.update()
+
+    def apply_settings(self):
+        self.clock.set_clock_scale(self.slider.value() / 100.0)
+        self.clock.persist_settings()
+        self.accept()
+
+
 def cuckoo_sound():
     # Windows sistem sesi: guguk kuşunu andıran iki perdeli çağrı.
     if sys.platform == "win32":
         try:
             import winsound
-            for _ in range(2):
+            for _ in range(4):
                 winsound.Beep(880, 180)
                 time.sleep(0.08)
                 winsound.Beep(660, 320)
@@ -193,12 +254,23 @@ class AnalogClock(QWidget):
         self.drag_offset = QPoint()
         self.pointer_pos = QPoint(-1000, -1000)
         self.plant_sway = 0.0
+        self.settings = load_settings()
+        self.clock_scale = max(0.7, min(1.6, float(self.settings.get("scale", 1.0))))
+        self.clock_bg = QColor(self.settings.get("clock_color", "#0f141c"))
         self.alarms = []
         self.alarms_enabled = False
         self.fired_alarms = set()
         self.hourly_chimes = set()
         self.active_popups = []
         self.setToolTip("Taşımak için sol tuşla sürükle • Alarm için saat simgesine tıkla")
+        self.settings_button = QPushButton("⚙", self)
+        self.settings_button.setToolTip("Saat boyutu ve arka planı")
+        self.settings_button.setStyleSheet(
+            "QPushButton{background:rgba(235,245,255,225);color:#36536b;"
+            "border:1px solid #9bb4c9;border-radius:19px;font:18px 'Segoe UI';}"
+            "QPushButton:hover{background:#d9edff;}"
+        )
+        self.settings_button.clicked.connect(self.manage_settings)
         self.alarm_button = QPushButton("⏰", self)
         self.alarm_button.setGeometry(264, 8, 38, 38)
         self.alarm_button.setToolTip("Alarm / Hatırlatma ekle")
@@ -217,10 +289,27 @@ class AnalogClock(QWidget):
             "QPushButton:hover{background:#f4b6aa;color:#70231e;}"
         )
         self.close_button.clicked.connect(QApplication.quit)
+        self.set_clock_scale(self.clock_scale, persist=False)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.start(500)
         self.show()
+
+    def set_clock_scale(self, scale, persist=True):
+        self.clock_scale = max(0.7, min(1.6, float(scale)))
+        self.resize(round(310 * self.clock_scale), round(210 * self.clock_scale))
+        self.settings_button.setGeometry(round(176*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
+        self.close_button.setGeometry(round(220*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
+        self.alarm_button.setGeometry(round(264*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
+        self.update()
+        if persist:
+            self.persist_settings()
+
+    def persist_settings(self):
+        save_settings({"scale": self.clock_scale, "clock_color": self.clock_bg.name()})
+
+    def manage_settings(self):
+        ClockSettingsDialog(self).exec()
 
     def tick(self):
         # İmleç çiçeğin yanına gelince hafifçe sallanma efekti.
@@ -255,9 +344,12 @@ class AnalogClock(QWidget):
         now = datetime.now()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.scale(self.clock_scale, self.clock_scale)
         painter.translate(95, 105)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(15, 20, 28, 185))
+        bg = QColor(self.clock_bg)
+        bg.setAlpha(210)
+        painter.setBrush(bg)
         painter.drawEllipse(-88, -88, 176, 176)
         painter.setBrush(QColor(255, 255, 255, 12))
         painter.drawEllipse(-82, -82, 164, 164)
@@ -358,7 +450,7 @@ class AnalogClock(QWidget):
         startup_action = QAction("Bilgisayar açılınca başlat", self)
         startup_action.setCheckable(True)
         startup_action.setChecked(startup_enabled())
-        startup_action.toggled.connect(self.change_startup)
+        startup_action.setEnabled(False)
         menu.addAction(startup_action)
         menu.addSeparator()
         exit_action = QAction("Saati kapat", self)
@@ -386,7 +478,7 @@ if __name__ == "__main__":
     clock = AnalogClock()
     # İlk çalıştırmada Windows oturum açılışına otomatik başlatma kaydı ekle.
     # Kullanıcı daha sonra sağ tık menüsünden bu ayarı kapatabilir.
-    if sys.platform == "win32" and not startup_enabled():
+    if sys.platform == "win32":
         try:
             set_startup(True)
         except OSError:
