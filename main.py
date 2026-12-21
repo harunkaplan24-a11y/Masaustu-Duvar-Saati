@@ -272,7 +272,7 @@ class AnalogClock(QWidget):
             | Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setFixedSize(460, 340)
+        self.resize(460, 340)
         self.setMouseTracking(True)
         self.drag_offset = QPoint()
         self.pointer_pos = QPoint(-1000, -1000)
