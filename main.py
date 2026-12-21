@@ -414,8 +414,16 @@ class AnalogClock(QWidget):
         painter.translate(153, 25)
         painter.rotate(self.plant_sway + wilt * 5.0)
         painter.scale(plant_scale, plant_scale)
-        stem_color = QColor("#347a4b").lerp(QColor("#9a9a58"), wilt)
-        leaf_color = QColor("#4f9b61").lerp(QColor("#a6a05c"), wilt)
+        def blend_color(first, second, amount):
+            a, b = QColor(first), QColor(second)
+            return QColor(
+                round(a.red() + (b.red() - a.red()) * amount),
+                round(a.green() + (b.green() - a.green()) * amount),
+                round(a.blue() + (b.blue() - a.blue()) * amount)
+            )
+
+        stem_color = blend_color("#347a4b", "#9a9a58", wilt)
+        leaf_color = blend_color("#4f9b61", "#a6a05c", wilt)
         painter.setPen(QPen(stem_color, 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         painter.drawLine(-22, 66, -28, -42)
         painter.drawLine(0, 66, 3, -58)
@@ -441,7 +449,7 @@ class AnalogClock(QWidget):
             painter.save()
             painter.translate(cx, cy)
             painter.scale(size * (1 - wilt * 0.13), size * (1 - wilt * 0.13))
-            base = QColor(petal_color).lerp(QColor("#a99a70"), wilt * 0.72)
+            base = blend_color(petal_color, "#a99a70", wilt * 0.72)
             for layer, petal_count, radius, length, width in ((0, 10, 0, 23, 10), (1, 8, 3, 17, 8)):
                 for angle in range(0, 360, int(360 / petal_count)):
                     painter.save()
