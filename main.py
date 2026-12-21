@@ -7,8 +7,9 @@ import threading
 import time
 import winreg
 from datetime import datetime, timedelta
-from PySide6.QtCore import Qt, QTimer, QPoint, QTime
+from PySide6.QtCore import Qt, QTimer, QPoint, QTime, QByteArray, QRectF
 from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QAction, QFont, QPixmap, QPainterPath
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication, QWidget, QMenu, QMessageBox, QDialog, QTimeEdit,
     QLineEdit, QListWidget, QPushButton, QVBoxLayout, QHBoxLayout, QLabel,
@@ -284,13 +285,14 @@ class AnalogClock(QWidget):
         self.background_pixmap = QPixmap(self.background_image) if self.background_image and os.path.exists(self.background_image) else QPixmap()
         self.plant_growth = max(0, min(10, int(self.settings.get("plant_growth", 0))))
         self.plant_last_watered = float(self.settings.get("plant_last_watered", time.time()))
+        self.watering_until = 0.0
         self.watering_animation_until = 0.0
         self.alarms = []
         self.alarms_enabled = False
         self.fired_alarms = set()
         self.hourly_chimes = set()
         self.active_popups = []
-        self.setToolTip("Taşımak için sol tuşla sürükle • Alarm için saat simgesine tıkla")
+        self.setToolTip("Saati veya bitkiyi sol tuşla tutup sürükleyebilirsin • 💧 Sula")
         self.settings_button = QPushButton("⚙", self)
         self.settings_button.setToolTip("Saat boyutu ve arka planı")
         self.settings_button.setStyleSheet(
@@ -300,7 +302,7 @@ class AnalogClock(QWidget):
         )
         self.settings_button.clicked.connect(self.manage_settings)
         self.alarm_button = QPushButton("⏰", self)
-        self.alarm_button.setGeometry(264, 8, 38, 38)
+        self.alarm_button.setGeometry(388, 8, 38, 38)
         self.alarm_button.setToolTip("Alarm / Hatırlatma ekle")
         self.alarm_button.setStyleSheet(
             "QPushButton{background:rgba(255,248,225,225);color:#6b4936;"
@@ -309,7 +311,7 @@ class AnalogClock(QWidget):
         )
         self.alarm_button.clicked.connect(self.manage_alarms)
         self.close_button = QPushButton("×", self)
-        self.close_button.setGeometry(220, 8, 38, 38)
+        self.close_button.setGeometry(344, 8, 38, 38)
         self.close_button.setToolTip("Saati kapat")
         self.close_button.setStyleSheet(
             "QPushButton{background:rgba(255,235,230,225);color:#a33a32;"
@@ -318,7 +320,7 @@ class AnalogClock(QWidget):
         )
         self.close_button.clicked.connect(QApplication.quit)
         self.water_button = QPushButton("💧 Sula", self)
-        self.water_button.setToolTip("Çiçeği sula; her sulamada biraz daha büyür.")
+        self.water_button.setToolTip("Bitkiyi sula; büyüsün ve mutlu olsun.")
         self.water_button.setStyleSheet("QPushButton{background:#d9f1ff;color:#17658a;border:1px solid #83c6e5;border-radius:12px;padding:5px 10px;font:bold 11px 'Segoe UI';} QPushButton:hover{background:#bde8fb;}")
         self.water_button.clicked.connect(self.water_plant)
         self.set_clock_scale(self.clock_scale, persist=False)
@@ -445,120 +447,72 @@ class AnalogClock(QWidget):
         painter.setBrush(QColor(255, 105, 95))
         painter.drawEllipse(-4, -4, 8, 8)
 
-        # Çiçekler sulandıkça büyür; iki gün susuz kalınca yapraklar solmaya başlar.
+        # Sevimli yeşil bitki: susuz kalınca yüz ifadesi üzülür.
         wilt = self.plant_wilt()
         growth = self.plant_growth / 10.0
-        plant_scale = 0.78 + growth * 0.42
-        painter.save()
-        painter.translate(153, 25)
-        painter.rotate(self.plant_sway + wilt * 5.0)
-        painter.scale(plant_scale, plant_scale)
-        def blend_color(first, second, amount):
-            a, b = QColor(first), QColor(second)
-            return QColor(
-                round(a.red() + (b.red() - a.red()) * amount),
-                round(a.green() + (b.green() - a.green()) * amount),
-                round(a.blue() + (b.blue() - a.blue()) * amount)
-            )
-
-        stem_color = blend_color("#347a4b", "#9a9a58", wilt)
-        leaf_color = blend_color("#4f9b61", "#a6a05c", wilt)
-        painter.setPen(QPen(stem_color, 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        painter.drawLine(-22, 66, -28, -42)
-        painter.drawLine(0, 66, 3, -58)
-        painter.drawLine(22, 66, 29, -34)
-        painter.setPen(Qt.PenStyle.NoPen)
-
-        def leaf(cx, cy, angle, droop=0):
+        plant_size = 142 + growth * 24
+        plant_x = 132 - (plant_size - 142) / 2
+        plant_y = -80 - (plant_size - 142) / 2
+        svg_face = "#"
+        happy_svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 240">
+          <path d="M105 173 C77 159 51 139 35 112 C18 83 21 57 26 37 C57 37 86 51 103 78 C109 52 127 22 151 8 C175 31 189 65 183 96 C205 82 218 81 219 84 C213 123 191 148 164 160 C145 170 128 175 105 173Z" fill="#62ad55" stroke="#102719" stroke-width="5" stroke-linejoin="round"/>
+          <path d="M103 164 C78 140 62 111 43 70 M111 151 C116 103 133 57 153 25 M137 160 C165 132 187 110 211 91" fill="none" stroke="#317d3d" stroke-width="4" stroke-linecap="round"/>
+          <path d="M57 119 C41 113 20 120 7 143 C29 154 52 152 70 139 M154 122 C174 105 199 107 216 125 C199 148 176 151 154 139" fill="#4c984c" stroke="#102719" stroke-width="5"/>
+          <path d="M85 154 C59 166 51 188 63 205 C82 206 99 191 105 173 M135 158 C161 164 176 185 166 203 C147 207 132 190 126 173" fill="#4c984c" stroke="#102719" stroke-width="5"/>
+          <path d="M78 224 L78 199 Q110 184 142 199 L142 224" fill="#32834b" stroke="#102719" stroke-width="5"/>
+          <path d="M29 225 Q110 203 191 225 L180 237 L40 237Z" fill="#70442d" stroke="#102719" stroke-width="4"/>
+          <path d="M40 223 Q110 208 180 223 L170 235 Q110 245 50 235Z" fill="#bd754c" stroke="#102719" stroke-width="5"/>
+          <path d="M39 224 Q110 210 181 224 L179 237 Q110 249 42 237Z" fill="#d68a5d" stroke="#102719" stroke-width="5"/>
+          <path d="M45 225 Q110 214 175 225" fill="none" stroke="#f4b17e" stroke-width="4"/>
+          <circle cx="110" cy="128" r="66" fill="#65b84e" stroke="#102719" stroke-width="5"/>
+          <path d="M65 111 Q79 97 94 109 M127 109 Q143 96 158 111" fill="none" stroke="#22532d" stroke-width="5" stroke-linecap="round"/>
+          <ellipse cx="82" cy="128" rx="16" ry="20" fill="white"/><ellipse cx="139" cy="128" rx="16" ry="20" fill="white"/>
+          <ellipse cx="85" cy="131" rx="9" ry="12" fill="#101b18"/><ellipse cx="142" cy="131" rx="9" ry="12" fill="#101b18"/>
+          <circle cx="89" cy="124" r="4" fill="white"/><circle cx="146" cy="124" r="4" fill="white"/>
+          <ellipse cx="57" cy="151" rx="12" ry="6" fill="#ef8b83" opacity=".65"/><ellipse cx="164" cy="151" rx="12" ry="6" fill="#ef8b83" opacity=".65"/>
+          <path d="M91 158 Q110 185 132 158 Q112 195 91 158Z" fill="#18251c" stroke="#102719" stroke-width="3"/>
+          <path d="M101 169 Q111 178 122 169" fill="none" stroke="#f16b68" stroke-width="5" stroke-linecap="round"/>
+          <path d="M55 71 Q64 66 73 72 M151 71 Q160 65 169 72" fill="none" stroke="#a6d77e" stroke-width="5" stroke-linecap="round"/>
+        </svg>"""
+        sad_svg = happy_svg.replace('<path d="M91 158 Q110 185 132 158 Q112 195 91 158Z" fill="#18251c" stroke="#102719" stroke-width="3"/>',
+          '<path d="M91 179 Q110 151 132 179" fill="none" stroke="#18251c" stroke-width="6" stroke-linecap="round"/>')
+        if wilt > 0.02:
+            # Yapraklar soldukça renkleri soldur ve başlarını hafifçe eğ.
             painter.save()
-            painter.translate(cx, cy)
-            painter.rotate(angle + droop)
-            painter.setBrush(leaf_color)
-            painter.drawEllipse(-15, -6, 30, 12)
-            painter.setBrush(QColor(255, 255, 255, 55))
-            painter.drawEllipse(-10, -4, 17, 3)
-            painter.restore()
-
-        leaf(-28, 20, -28, wilt * 48)
-        leaf(14, 8, 25, wilt * 48)
-        leaf(-8, 40, 155, wilt * 55)
-        leaf(27, 31, 18, wilt * 55)
-
-        def flower(cx, cy, petal_color, size=1.0):
-            painter.save()
-            painter.translate(cx, cy)
-            painter.scale(size * (1 - wilt * 0.13), size * (1 - wilt * 0.13))
-            base = blend_color(petal_color, "#a99a70", wilt * 0.72)
-            for layer, petal_count, radius, length, width in ((0, 10, 0, 23, 10), (1, 8, 3, 17, 8)):
-                for angle in range(0, 360, int(360 / petal_count)):
-                    painter.save()
-                    painter.rotate(angle + (18 if layer else 0))
-                    painter.setPen(QPen(base.darker(140), 0.8))
-                    painter.setBrush(base.lighter(108 if layer == 0 else 118))
-                    painter.drawEllipse(-width / 2, -radius - length + 3, width, length)
-                    painter.restore()
-            painter.setPen(QPen(QColor("#b87932"), 1))
-            painter.setBrush(QColor("#e9a83e"))
-            painter.drawEllipse(-8, -8, 16, 16)
-            painter.setBrush(QColor("#fff0a6"))
-            painter.drawEllipse(-4, -4, 8, 8)
-            painter.restore()
-
-        # Referanstaki gibi büyük, sevimli yeşil bitki yüzü
-        painter.setPen(QPen(blend_color("#27643b", "#887d45", wilt), 3))
-        painter.setBrush(blend_color("#65b94e", "#a5a05d", wilt))
-        painter.drawEllipse(-43, -87, 86, 82)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#ffffff"))
-        painter.drawEllipse(-24, -62, 18, 21)
-        painter.drawEllipse(7, -62, 18, 21)
-        painter.setBrush(QColor("#17251c"))
-        painter.drawEllipse(-18, -56, 9, 12)
-        painter.drawEllipse(13, -56, 9, 12)
-        painter.setBrush(QColor("#ffffff"))
-        painter.drawEllipse(-16, -55, 4, 4)
-        painter.drawEllipse(15, -55, 4, 4)
-        painter.setBrush(QColor(232, 112, 111, 150))
-        painter.drawEllipse(-33, -40, 13, 7)
-        painter.drawEllipse(20, -40, 13, 7)
-        painter.setPen(QPen(QColor("#243b24"), 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        if wilt > 0.05:
-            painter.drawArc(-9, -32, 20, 13, 20 * 16, 140 * 16)
+            painter.translate(plant_x + plant_size / 2, plant_y + plant_size / 2)
+            painter.rotate(wilt * 7)
+            painter.translate(-(plant_x + plant_size / 2), -(plant_y + plant_size / 2))
         else:
-            painter.drawArc(-10, -36, 21, 17, 200 * 16, 140 * 16)
+            painter.save()
+        renderer = QSvgRenderer(QByteArray((sad_svg if wilt > 0.02 else happy_svg).encode("utf-8")))
+        renderer.render(painter, QRectF(plant_x, plant_y, plant_size, plant_size * 1.09))
         painter.restore()
-        # Saksı, toprak ve dekoratif çizgiler
-        painter.setPen(QPen(QColor("#9c5737"), 1))
-        painter.setBrush(QColor("#d77d50"))
-        painter.drawPolygon([QPoint(119, 68), QPoint(187, 68), QPoint(178, 105), QPoint(128, 105)])
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#f0a16e"))
-        painter.drawRoundedRect(115, 63, 76, 10, 4, 4)
-        painter.setBrush(QColor("#79513a"))
-        painter.drawEllipse(124, 65, 58, 5)
-        painter.setPen(QPen(QColor("#f6c19b"), 2))
-        painter.drawLine(132, 82, 174, 82)
-        painter.drawLine(135, 91, 171, 91)
-        # Sulama aparatı: bitkinin sağında sürekli görünür.
+
+        # Sula düğmesine basılınca sulama kabı dolar ve bitkiye su döker.
         painter.save()
-        painter.setPen(QPen(QColor("#54798a"), 2))
-        painter.setBrush(QColor("#8fd0df"))
-        painter.drawRoundedRect(337, 178, 29, 36, 7, 7)
-        painter.setBrush(QColor("#b8e8ed"))
-        painter.drawEllipse(341, 174, 21, 10)
-        painter.setBrush(QColor("#8fd0df"))
-        painter.drawPolygon([QPoint(360, 185), QPoint(382, 175), QPoint(386, 181), QPoint(364, 196)])
-        painter.setBrush(QColor("#54798a"))
-        painter.drawEllipse(380, 173, 9, 7)
-        painter.setBrush(QColor("#d8f5f7"))
-        painter.drawEllipse(345, 184, 8, 20)
-        painter.restore()
-        if time.time() < self.watering_animation_until:
+        painter.translate(255, 90)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(QColor("#70452e"), 3))
+        painter.setBrush(QColor("#d7a15d"))
+        painter.drawRoundedRect(0, 0, 37, 29, 7, 7)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawArc(5, -10, 27, 25, 0, 180 * 16)
+        painter.drawLine(37, 8, 57, -5)
+        painter.drawLine(57, -5, 64, 0)
+        painter.setPen(QPen(QColor("#70452e"), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.drawLine(2, 5, -5, -1)
+        if time.monotonic() < self.watering_until:
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(70, 180, 235, 230))
-            painter.drawEllipse(385, 185, 6, 10)
-            painter.drawEllipse(391, 195, 5, 8)
-            painter.drawEllipse(380, 198, 5, 8)
+            painter.setBrush(QColor("#39bde8"))
+            painter.drawRoundedRect(5, 12, 27, 14, 5, 5)
+            painter.drawEllipse(58, 4, 5, 8)
+            painter.drawEllipse(66, 9, 4, 7)
+            painter.drawEllipse(75, 12, 4, 7)
+        else:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor("#b8d9e7"))
+            painter.drawRoundedRect(5, 23, 27, 3, 2, 2)
+        painter.restore()
         painter.end()
 
     def mousePressEvent(self, event):
@@ -568,6 +522,14 @@ class AnalogClock(QWidget):
             return
         if event.button() == Qt.MouseButton.RightButton:
             self.show_menu(event.globalPosition().toPoint())
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            # Pencereyi imlecin tuttuğu noktadan taşı; sürüklerken sıçrama yapmasın.
+            self.drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
             event.accept()
             return
         super().mousePressEvent(event)
