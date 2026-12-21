@@ -289,4 +289,11 @@ if __name__ == "__main__":
     app = QApplication(sys.argv)
     app.setApplicationName("Masaüstü Duvar Saati")
     clock = AnalogClock()
+    # İlk çalıştırmada Windows oturum açılışına otomatik başlatma kaydı ekle.
+    # Kullanıcı daha sonra sağ tık menüsünden bu ayarı kapatabilir.
+    if sys.platform == "win32" and not startup_enabled():
+        try:
+            set_startup(True)
+        except OSError:
+            pass
     sys.exit(app.exec())
