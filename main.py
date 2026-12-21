@@ -287,16 +287,12 @@ class AnalogClock(QWidget):
         painter.end()
 
     def mouseMoveEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
-            event.accept()
-        elif event.button() == Qt.MouseButton.RightButton:
-            self.show_menu(event.globalPosition().toPoint())
-
-    def mouseMoveEvent(self, event):
+        self.pointer_pos = event.position().toPoint()
         if event.buttons() & Qt.MouseButton.LeftButton:
             self.move(event.globalPosition().toPoint() - self.drag_offset)
             event.accept()
+        else:
+            self.update()
 
     def show_menu(self, position):
         menu = QMenu(self)
