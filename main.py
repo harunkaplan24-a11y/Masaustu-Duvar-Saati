@@ -2,16 +2,17 @@ import math
 import sys
 import os
 import json
+import shutil
 import threading
 import time
 import winreg
 from datetime import datetime, timedelta
 from PySide6.QtCore import Qt, QTimer, QPoint, QTime
-from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QAction, QFont
+from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QAction, QFont, QPixmap, QPainterPath
 from PySide6.QtWidgets import (
     QApplication, QWidget, QMenu, QMessageBox, QDialog, QTimeEdit,
     QLineEdit, QListWidget, QPushButton, QVBoxLayout, QHBoxLayout, QLabel,
-    QSlider, QColorDialog
+    QSlider, QFileDialog
 )
 
 APP_NAME = "MasaustuDuvarSaati"
@@ -48,7 +49,7 @@ def set_startup(enabled):
 
 
 def load_settings():
-    defaults = {"scale": 1.0, "clock_color": "#0f141c"}
+    defaults = {"scale": 1.0, "clock_color": "#0f141c", "background_image": ""}
     try:
         with open(CONFIG_FILE, "r", encoding="utf-8") as file:
             saved = json.load(file)
@@ -83,18 +84,40 @@ class ClockSettingsDialog(QDialog):
         self.slider.setValue(round(parent.clock_scale * 100))
         self.slider.valueChanged.connect(lambda value: self.size_label.setText(f"%{value}"))
         layout.addWidget(self.slider)
-        color_button = QPushButton("Saat arka plan rengini değiştir")
-        color_button.clicked.connect(self.choose_color)
-        layout.addWidget(color_button)
+        photo_button = QPushButton("Saat arka plan fotoğrafını seç")
+        photo_button.clicked.connect(self.choose_photo)
+        layout.addWidget(photo_button)
+        reset_photo = QPushButton("Arka plan fotoğrafını kaldır")
+        reset_photo.clicked.connect(self.reset_photo)
+        layout.addWidget(reset_photo)
         done = QPushButton("Uygula ve saate dön")
         done.clicked.connect(self.apply_settings)
         layout.addWidget(done)
 
-    def choose_color(self):
-        chosen = QColorDialog.getColor(self.clock.clock_bg, self, "Saat arka plan rengi")
-        if chosen.isValid():
-            self.clock.clock_bg = chosen
+    def choose_photo(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Saat arka plan fotoğrafını seç", "", "Resim dosyaları (*.png *.jpg *.jpeg *.webp *.bmp)")
+        if not path:
+            return
+        try:
+            os.makedirs(CONFIG_DIR, exist_ok=True)
+            ext = os.path.splitext(path)[1].lower()
+            if ext not in (".png", ".jpg", ".jpeg", ".webp", ".bmp"):
+                ext = ".png"
+            destination = os.path.join(CONFIG_DIR, "clock_background" + ext)
+            shutil.copy2(path, destination)
+            pixmap = QPixmap(destination)
+            if pixmap.isNull():
+                raise ValueError("Seçilen fotoğraf okunamadı.")
+            self.clock.background_pixmap = pixmap
+            self.clock.background_image = destination
             self.clock.update()
+        except Exception as error:
+            QMessageBox.warning(self, "Fotoğraf", f"Fotoğraf yüklenemedi:\n{error}")
+
+    def reset_photo(self):
+        self.clock.background_pixmap = QPixmap()
+        self.clock.background_image = ""
+        self.clock.update()
 
     def apply_settings(self):
         self.clock.set_clock_scale(self.slider.value() / 100.0)
@@ -249,7 +272,7 @@ class AnalogClock(QWidget):
             | Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setFixedSize(310, 210)
+        self.setFixedSize(380, 250)
         self.setMouseTracking(True)
         self.drag_offset = QPoint()
         self.pointer_pos = QPoint(-1000, -1000)
@@ -257,6 +280,8 @@ class AnalogClock(QWidget):
         self.settings = load_settings()
         self.clock_scale = max(0.7, min(1.6, float(self.settings.get("scale", 1.0))))
         self.clock_bg = QColor(self.settings.get("clock_color", "#0f141c"))
+        self.background_image = self.settings.get("background_image", "")
+        self.background_pixmap = QPixmap(self.background_image) if self.background_image and os.path.exists(self.background_image) else QPixmap()
         self.plant_growth = max(0, min(10, int(self.settings.get("plant_growth", 0))))
         self.plant_last_watered = float(self.settings.get("plant_last_watered", time.time()))
         self.alarms = []
@@ -303,17 +328,17 @@ class AnalogClock(QWidget):
 
     def set_clock_scale(self, scale, persist=True):
         self.clock_scale = max(0.7, min(1.6, float(scale)))
-        self.resize(round(310 * self.clock_scale), round(210 * self.clock_scale))
-        self.settings_button.setGeometry(round(176*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
-        self.close_button.setGeometry(round(220*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
-        self.alarm_button.setGeometry(round(264*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
-        self.water_button.setGeometry(round(194*self.clock_scale), round(132*self.clock_scale), round(100*self.clock_scale), round(32*self.clock_scale))
+        self.resize(round(380 * self.clock_scale), round(250 * self.clock_scale))
+        self.settings_button.setGeometry(round(224*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
+        self.close_button.setGeometry(round(268*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
+        self.alarm_button.setGeometry(round(312*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
+        self.water_button.setGeometry(round(198*self.clock_scale), round(208*self.clock_scale), round(112*self.clock_scale), round(32*self.clock_scale))
         self.update()
         if persist:
             self.persist_settings()
 
     def persist_settings(self):
-        save_settings({"scale": self.clock_scale, "clock_color": self.clock_bg.name(), "plant_growth": self.plant_growth, "plant_last_watered": self.plant_last_watered})
+        save_settings({"scale": self.clock_scale, "clock_color": self.clock_bg.name(), "background_image": self.background_image, "plant_growth": self.plant_growth, "plant_last_watered": self.plant_last_watered})
 
     def water_plant(self):
         self.plant_growth = min(10, self.plant_growth + 1)
@@ -366,10 +391,22 @@ class AnalogClock(QWidget):
         painter.scale(self.clock_scale, self.clock_scale)
         painter.translate(95, 105)
         painter.setPen(Qt.PenStyle.NoPen)
-        bg = QColor(self.clock_bg)
-        bg.setAlpha(210)
-        painter.setBrush(bg)
-        painter.drawEllipse(-88, -88, 176, 176)
+        clock_rect = __import__("PySide6.QtCore", fromlist=["QRectF"]).QRectF(-88, -88, 176, 176)
+        if not self.background_pixmap.isNull():
+            painter.save()
+            clip = QPainterPath()
+            clip.addEllipse(clock_rect)
+            painter.setClipPath(clip)
+            scaled = self.background_pixmap.scaled(176, 176, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)
+            sx = max(0, (scaled.width() - 176) // 2)
+            sy = max(0, (scaled.height() - 176) // 2)
+            painter.drawPixmap(-88, -88, scaled.copy(sx, sy, 176, 176))
+            painter.restore()
+        else:
+            bg = QColor(self.clock_bg)
+            bg.setAlpha(210)
+            painter.setBrush(bg)
+            painter.drawEllipse(clock_rect)
         painter.setBrush(QColor(255, 255, 255, 12))
         painter.drawEllipse(-82, -82, 164, 164)
         painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -487,6 +524,17 @@ class AnalogClock(QWidget):
             painter.drawEllipse(183, 51, 7, 11)
             painter.drawEllipse(192, 57, 5, 8)
         painter.end()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            event.accept()
+            return
+        if event.button() == Qt.MouseButton.RightButton:
+            self.show_menu(event.globalPosition().toPoint())
+            event.accept()
+            return
+        super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
         self.pointer_pos = event.position().toPoint()
