@@ -194,6 +194,15 @@ class AnalogClock(QWidget):
             "QPushButton:hover{background:#ffe3a8;}"
         )
         self.alarm_button.clicked.connect(self.manage_alarms)
+        self.close_button = QPushButton("×", self)
+        self.close_button.setGeometry(220, 8, 38, 38)
+        self.close_button.setToolTip("Saati kapat")
+        self.close_button.setStyleSheet(
+            "QPushButton{background:rgba(255,235,230,225);color:#a33a32;"
+            "border:1px solid #d58a7d;border-radius:19px;font:bold 23px 'Segoe UI';}"
+            "QPushButton:hover{background:#f4b6aa;color:#70231e;}"
+        )
+        self.close_button.clicked.connect(QApplication.quit)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.start(500)
@@ -263,7 +272,7 @@ class AnalogClock(QWidget):
 
         # Saksı ve üç çiçek: imleç yaklaşınca saplar nazikçe sallanır.
         painter.save()
-        painter.translate(153, 5)
+        painter.translate(153, 25)
         painter.rotate(self.plant_sway)
         painter.setPen(QPen(QColor("#347a4b"), 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         painter.drawLine(-22, 66, -28, -42)
