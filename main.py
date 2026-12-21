@@ -257,6 +257,8 @@ class AnalogClock(QWidget):
         self.settings = load_settings()
         self.clock_scale = max(0.7, min(1.6, float(self.settings.get("scale", 1.0))))
         self.clock_bg = QColor(self.settings.get("clock_color", "#0f141c"))
+        self.plant_growth = max(0, min(10, int(self.settings.get("plant_growth", 0))))
+        self.plant_last_watered = float(self.settings.get("plant_last_watered", time.time()))
         self.alarms = []
         self.alarms_enabled = False
         self.fired_alarms = set()
@@ -289,6 +291,10 @@ class AnalogClock(QWidget):
             "QPushButton:hover{background:#f4b6aa;color:#70231e;}"
         )
         self.close_button.clicked.connect(QApplication.quit)
+        self.water_button = QPushButton("💧 Sula", self)
+        self.water_button.setToolTip("Çiçeği sula; her sulamada biraz daha büyür.")
+        self.water_button.setStyleSheet("QPushButton{background:#d9f1ff;color:#17658a;border:1px solid #83c6e5;border-radius:12px;padding:5px 10px;font:bold 11px 'Segoe UI';} QPushButton:hover{background:#bde8fb;}")
+        self.water_button.clicked.connect(self.water_plant)
         self.set_clock_scale(self.clock_scale, persist=False)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
@@ -301,12 +307,25 @@ class AnalogClock(QWidget):
         self.settings_button.setGeometry(round(176*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
         self.close_button.setGeometry(round(220*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
         self.alarm_button.setGeometry(round(264*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
+        self.water_button.setGeometry(round(194*self.clock_scale), round(132*self.clock_scale), round(100*self.clock_scale), round(32*self.clock_scale))
         self.update()
         if persist:
             self.persist_settings()
 
     def persist_settings(self):
-        save_settings({"scale": self.clock_scale, "clock_color": self.clock_bg.name()})
+        save_settings({"scale": self.clock_scale, "clock_color": self.clock_bg.name(), "plant_growth": self.plant_growth, "plant_last_watered": self.plant_last_watered})
+
+    def water_plant(self):
+        self.plant_growth = min(10, self.plant_growth + 1)
+        self.plant_last_watered = time.time()
+        self.persist_settings()
+        self.update()
+        self.water_button.setText("🌱 Sulandı!")
+        QTimer.singleShot(1400, lambda: self.water_button.setText("💧 Sula"))
+
+    def plant_wilt(self):
+        days = max(0.0, (time.time() - self.plant_last_watered) / 86400.0)
+        return max(0.0, min(1.0, (days - 2.0) / 3.0))
 
     def manage_settings(self):
         ClockSettingsDialog(self).exec()
@@ -387,50 +406,78 @@ class AnalogClock(QWidget):
         painter.setBrush(QColor(255, 105, 95))
         painter.drawEllipse(-4, -4, 8, 8)
 
-        # Saksı ve üç çiçek: imleç yaklaşınca saplar nazikçe sallanır.
+        # Çiçekler sulandıkça büyür; iki gün susuz kalınca yapraklar solmaya başlar.
+        wilt = self.plant_wilt()
+        growth = self.plant_growth / 10.0
+        plant_scale = 0.78 + growth * 0.42
         painter.save()
         painter.translate(153, 25)
-        painter.rotate(self.plant_sway)
-        painter.setPen(QPen(QColor("#347a4b"), 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.rotate(self.plant_sway + wilt * 5.0)
+        painter.scale(plant_scale, plant_scale)
+        stem_color = QColor("#347a4b").lerp(QColor("#9a9a58"), wilt)
+        leaf_color = QColor("#4f9b61").lerp(QColor("#a6a05c"), wilt)
+        painter.setPen(QPen(stem_color, 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         painter.drawLine(-22, 66, -28, -42)
         painter.drawLine(0, 66, 3, -58)
         painter.drawLine(22, 66, 29, -34)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor("#4f9b61"))
-        painter.drawEllipse(-34, 20, 19, 9)
-        painter.drawEllipse(7, 7, 20, 9)
-        painter.drawEllipse(-8, 39, 19, 9)
-        def flower(cx, cy, petal_color):
-            base = QColor(petal_color)
-            # Katmanlı, uca doğru açılan oval taç yapraklar ve ışık vurguları
-            for angle in range(0, 360, 45):
-                painter.save()
-                painter.translate(cx, cy)
-                painter.rotate(angle)
-                painter.setPen(QPen(base.darker(135), 0.8))
-                painter.setBrush(base)
-                painter.drawEllipse(-5.5, -20, 11, 23)
-                painter.setPen(QPen(QColor(255, 255, 255, 105), 1))
-                painter.drawLine(-1, -17, -1, -7)
-                painter.restore()
+
+        def leaf(cx, cy, angle, droop=0):
+            painter.save()
+            painter.translate(cx, cy)
+            painter.rotate(angle + droop)
+            painter.setBrush(leaf_color)
+            painter.drawEllipse(-15, -6, 30, 12)
+            painter.setBrush(QColor(255, 255, 255, 55))
+            painter.drawEllipse(-10, -4, 17, 3)
+            painter.restore()
+
+        leaf(-28, 20, -28, wilt * 48)
+        leaf(14, 8, 25, wilt * 48)
+        leaf(-8, 40, 155, wilt * 55)
+        leaf(27, 31, 18, wilt * 55)
+
+        def flower(cx, cy, petal_color, size=1.0):
+            painter.save()
+            painter.translate(cx, cy)
+            painter.scale(size * (1 - wilt * 0.13), size * (1 - wilt * 0.13))
+            base = QColor(petal_color).lerp(QColor("#a99a70"), wilt * 0.72)
+            for layer, petal_count, radius, length, width in ((0, 10, 0, 23, 10), (1, 8, 3, 17, 8)):
+                for angle in range(0, 360, int(360 / petal_count)):
+                    painter.save()
+                    painter.rotate(angle + (18 if layer else 0))
+                    painter.setPen(QPen(base.darker(140), 0.8))
+                    painter.setBrush(base.lighter(108 if layer == 0 else 118))
+                    painter.drawEllipse(-width / 2, -radius - length + 3, width, length)
+                    painter.restore()
             painter.setPen(QPen(QColor("#b87932"), 1))
             painter.setBrush(QColor("#e9a83e"))
-            painter.drawEllipse(cx - 8, cy - 8, 16, 16)
-            painter.setBrush(QColor("#ffdf78"))
-            painter.drawEllipse(cx - 4, cy - 4, 8, 8)
-        flower(-28, -44, "#ed8eaa")
-        flower(3, -60, "#f1c95f")
-        flower(29, -36, "#a991d4")
+            painter.drawEllipse(-8, -8, 16, 16)
+            painter.setBrush(QColor("#fff0a6"))
+            painter.drawEllipse(-4, -4, 8, 8)
+            painter.restore()
+
+        flower(-28, -44, "#ed8eaa", 0.95)
+        flower(3, -60, "#f1c95f", 1.08)
+        flower(29, -36, "#a991d4", 0.92)
         painter.restore()
-        # Renkli, hafif parlak saksı
+        # Saksı, toprak ve dekoratif çizgiler
         painter.setPen(QPen(QColor("#9c5737"), 1))
         painter.setBrush(QColor("#d77d50"))
         painter.drawPolygon([QPoint(119, 68), QPoint(187, 68), QPoint(178, 105), QPoint(128, 105)])
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor("#f0a16e"))
         painter.drawRoundedRect(115, 63, 76, 10, 4, 4)
-        painter.setBrush(QColor("#a85f40"))
-        painter.drawEllipse(146, 82, 14, 5)
+        painter.setBrush(QColor("#79513a"))
+        painter.drawEllipse(124, 65, 58, 5)
+        painter.setPen(QPen(QColor("#f6c19b"), 2))
+        painter.drawLine(132, 82, 174, 82)
+        painter.drawLine(135, 91, 171, 91)
+        if time.time() - self.plant_last_watered < 8:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(105, 205, 245, 220))
+            painter.drawEllipse(183, 51, 7, 11)
+            painter.drawEllipse(192, 57, 5, 8)
         painter.end()
 
     def mouseMoveEvent(self, event):
