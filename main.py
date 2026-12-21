@@ -184,7 +184,16 @@ class AnalogClock(QWidget):
         self.alarms = []
         self.fired_alarms = set()
         self.active_popups = []
-        self.setToolTip("Taşımak için sol tuşla sürükle • Ayarlar için sağ tık")
+        self.setToolTip("Taşımak için sol tuşla sürükle • Alarm için saat simgesine tıkla")
+        self.alarm_button = QPushButton("⏰", self)
+        self.alarm_button.setGeometry(264, 8, 38, 38)
+        self.alarm_button.setToolTip("Alarm / Hatırlatma ekle")
+        self.alarm_button.setStyleSheet(
+            "QPushButton{background:rgba(255,248,225,225);color:#6b4936;"
+            "border:1px solid #c99b70;border-radius:19px;font:18px 'Segoe UI';}"
+            "QPushButton:hover{background:#ffe3a8;}"
+        )
+        self.alarm_button.clicked.connect(self.manage_alarms)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.start(500)
@@ -266,14 +275,26 @@ class AnalogClock(QWidget):
         painter.drawEllipse(7, 7, 20, 9)
         painter.drawEllipse(-8, 39, 19, 9)
         def flower(cx, cy, petal_color):
-            painter.setBrush(QColor(petal_color))
-            for dx, dy in ((0, -10), (10, 0), (0, 10), (-10, 0), (7, -7), (-7, -7)):
-                painter.drawEllipse(cx + dx - 6, cy + dy - 6, 12, 12)
-            painter.setBrush(QColor("#f4c542"))
-            painter.drawEllipse(cx - 5, cy - 5, 10, 10)
-        flower(-28, -44, "#f28ca8")
-        flower(3, -60, "#f6d66b")
-        flower(29, -36, "#b69ae8")
+            base = QColor(petal_color)
+            # Katmanlı, uca doğru açılan oval taç yapraklar ve ışık vurguları
+            for angle in range(0, 360, 45):
+                painter.save()
+                painter.translate(cx, cy)
+                painter.rotate(angle)
+                painter.setPen(QPen(base.darker(135), 0.8))
+                painter.setBrush(base)
+                painter.drawEllipse(-5.5, -20, 11, 23)
+                painter.setPen(QPen(QColor(255, 255, 255, 105), 1))
+                painter.drawLine(-1, -17, -1, -7)
+                painter.restore()
+            painter.setPen(QPen(QColor("#b87932"), 1))
+            painter.setBrush(QColor("#e9a83e"))
+            painter.drawEllipse(cx - 8, cy - 8, 16, 16)
+            painter.setBrush(QColor("#ffdf78"))
+            painter.drawEllipse(cx - 4, cy - 4, 8, 8)
+        flower(-28, -44, "#ed8eaa")
+        flower(3, -60, "#f1c95f")
+        flower(29, -36, "#a991d4")
         painter.restore()
         # Renkli, hafif parlak saksı
         painter.setPen(QPen(QColor("#9c5737"), 1))
