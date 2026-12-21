@@ -338,7 +338,7 @@ class AnalogClock(QWidget):
         self.settings_button.setGeometry(round(304*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
         self.close_button.setGeometry(round(348*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
         self.alarm_button.setGeometry(round(392*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
-        self.water_button.setGeometry(round(260*self.clock_scale), round(198*self.clock_scale), round(116*self.clock_scale), round(34*self.clock_scale))
+        self.water_button.setGeometry(round(260*self.clock_scale), round(238*self.clock_scale), round(116*self.clock_scale), round(34*self.clock_scale))
         self.update()
         if persist:
             self.persist_settings()
@@ -451,46 +451,68 @@ class AnalogClock(QWidget):
         painter.setBrush(QColor(255, 105, 95))
         painter.drawEllipse(-4, -4, 8, 8)
 
-        # Sevimli yeşil bitki: susuz kalınca yüz ifadesi üzülür.
+        # Üç renkli çiçek: eski, sevilen tasarımı koru; sulamayla büyüsün ve solsun.
         wilt = self.plant_wilt()
         growth = self.plant_growth / 10.0
-        plant_size = 142 + growth * 24
-        plant_x = 132 - (plant_size - 142) / 2
-        plant_y = -80 - (plant_size - 142) / 2
-        svg_face = "#"
-        happy_svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 240">
-          <path d="M105 173 C77 159 51 139 35 112 C18 83 21 57 26 37 C57 37 86 51 103 78 C109 52 127 22 151 8 C175 31 189 65 183 96 C205 82 218 81 219 84 C213 123 191 148 164 160 C145 170 128 175 105 173Z" fill="#62ad55" stroke="#102719" stroke-width="5" stroke-linejoin="round"/>
-          <path d="M103 164 C78 140 62 111 43 70 M111 151 C116 103 133 57 153 25 M137 160 C165 132 187 110 211 91" fill="none" stroke="#317d3d" stroke-width="4" stroke-linecap="round"/>
-          <path d="M57 119 C41 113 20 120 7 143 C29 154 52 152 70 139 M154 122 C174 105 199 107 216 125 C199 148 176 151 154 139" fill="#4c984c" stroke="#102719" stroke-width="5"/>
-          <path d="M85 154 C59 166 51 188 63 205 C82 206 99 191 105 173 M135 158 C161 164 176 185 166 203 C147 207 132 190 126 173" fill="#4c984c" stroke="#102719" stroke-width="5"/>
-          <path d="M78 224 L78 199 Q110 184 142 199 L142 224" fill="#32834b" stroke="#102719" stroke-width="5"/>
-          <path d="M29 225 Q110 203 191 225 L180 237 L40 237Z" fill="#70442d" stroke="#102719" stroke-width="4"/>
-          <path d="M40 223 Q110 208 180 223 L170 235 Q110 245 50 235Z" fill="#bd754c" stroke="#102719" stroke-width="5"/>
-          <path d="M39 224 Q110 210 181 224 L179 237 Q110 249 42 237Z" fill="#d68a5d" stroke="#102719" stroke-width="5"/>
-          <path d="M45 225 Q110 214 175 225" fill="none" stroke="#f4b17e" stroke-width="4"/>
-          <circle cx="110" cy="128" r="66" fill="#65b84e" stroke="#102719" stroke-width="5"/>
-          <path d="M65 111 Q79 97 94 109 M127 109 Q143 96 158 111" fill="none" stroke="#22532d" stroke-width="5" stroke-linecap="round"/>
-          <ellipse cx="82" cy="128" rx="16" ry="20" fill="white"/><ellipse cx="139" cy="128" rx="16" ry="20" fill="white"/>
-          <ellipse cx="85" cy="131" rx="9" ry="12" fill="#101b18"/><ellipse cx="142" cy="131" rx="9" ry="12" fill="#101b18"/>
-          <circle cx="89" cy="124" r="4" fill="white"/><circle cx="146" cy="124" r="4" fill="white"/>
-          <ellipse cx="57" cy="151" rx="12" ry="6" fill="#ef8b83" opacity=".65"/><ellipse cx="164" cy="151" rx="12" ry="6" fill="#ef8b83" opacity=".65"/>
-          <path d="M91 158 Q110 185 132 158 Q112 195 91 158Z" fill="#18251c" stroke="#102719" stroke-width="3"/>
-          <path d="M101 169 Q111 178 122 169" fill="none" stroke="#f16b68" stroke-width="5" stroke-linecap="round"/>
-          <path d="M55 71 Q64 66 73 72 M151 71 Q160 65 169 72" fill="none" stroke="#a6d77e" stroke-width="5" stroke-linecap="round"/>
-        </svg>"""
-        sad_svg = happy_svg.replace('<path d="M91 158 Q110 185 132 158 Q112 195 91 158Z" fill="#18251c" stroke="#102719" stroke-width="3"/>',
-          '<path d="M91 179 Q110 151 132 179" fill="none" stroke="#18251c" stroke-width="6" stroke-linecap="round"/>')
+        painter.save()
+        painter.translate(153, 25)
+        painter.rotate(self.plant_sway + wilt * 5)
+        # Saplar
+        stem_color = QColor("#347a4b")
         if wilt > 0.02:
-            # Yapraklar soldukça renkleri soldur ve başlarını hafifçe eğ.
-            painter.save()
-            painter.translate(plant_x + plant_size / 2, plant_y + plant_size / 2)
-            painter.rotate(wilt * 7)
-            painter.translate(-(plant_x + plant_size / 2), -(plant_y + plant_size / 2))
-        else:
-            painter.save()
-        renderer = QSvgRenderer(QByteArray((sad_svg if wilt > 0.02 else happy_svg).encode("utf-8")))
-        renderer.render(painter, QRectF(plant_x, plant_y, plant_size, plant_size * 1.09))
+            stem_color = QColor("#78936a")
+        painter.setPen(QPen(stem_color, 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.drawLine(-22, 66, -28, -42)
+        painter.drawLine(0, 66, 3, -58)
+        painter.drawLine(22, 66, 29, -34)
+        # Yapraklar
+        painter.setPen(Qt.PenStyle.NoPen)
+        leaf = QColor("#4f9b61") if wilt <= 0.02 else QColor("#9a9b58")
+        painter.setBrush(leaf)
+        painter.drawEllipse(-34, 20, 19, 9)
+        painter.drawEllipse(7, 7, 20, 9)
+        painter.drawEllipse(-8, 39, 19, 9)
+        painter.drawEllipse(-31, -4, 16, 8)
+        painter.drawEllipse(17, -17, 17, 8)
+
+        def flower(cx, cy, petal_color):
+            base = QColor(petal_color)
+            if wilt > 0.02:
+                base = base.lighter(100 + int(25 * wilt))
+            for angle in range(0, 360, 45):
+                painter.save()
+                painter.translate(cx, cy)
+                painter.rotate(angle)
+                painter.setPen(QPen(base.darker(135), 0.8))
+                painter.setBrush(base)
+                painter.drawEllipse(-5.5, -20, 11, 23)
+                painter.setPen(QPen(QColor(255, 255, 255, 105), 1))
+                painter.drawLine(-1, -17, -1, -7)
+                painter.restore()
+            painter.setPen(QPen(QColor("#b87932"), 1))
+            painter.setBrush(QColor("#e9a83e"))
+            painter.drawEllipse(cx - 8, cy - 8, 16, 16)
+            painter.setBrush(QColor("#ffdf78"))
+            painter.drawEllipse(cx - 4, cy - 4, 8, 8)
+
+        flower(-28, -44, "#ed8eaa")
+        flower(3, -60, "#f1c95f")
+        flower(29, -36, "#a991d4")
         painter.restore()
+
+        # Saksı: büyüme arttıkça biraz genişler, yeri sabit kalır.
+        pot_growth = growth * 5
+        painter.setPen(QPen(QColor("#9c5737"), 1))
+        painter.setBrush(QColor("#d77d50"))
+        painter.drawPolygon([
+            QPoint(int(119-pot_growth), 68), QPoint(int(187+pot_growth), 68),
+            QPoint(int(178+pot_growth), 105), QPoint(int(128-pot_growth), 105)
+        ])
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor("#f0a16e"))
+        painter.drawRoundedRect(int(115-pot_growth), 63, int(76+pot_growth*2), 10, 4, 4)
+        painter.setBrush(QColor("#a85f40"))
+        painter.drawEllipse(146, 82, 14, 5)
 
         # Sulama kabı: düğmeye basılınca bitkiye doğru eğilir ve hareketli su döker.
         painter.save()
