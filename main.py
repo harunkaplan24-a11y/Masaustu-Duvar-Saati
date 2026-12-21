@@ -356,14 +356,22 @@ class AnalogClock(QWidget):
         self.persist_settings()
         self.update()
 
+    def plant_days_dry(self):
+        return max(0.0, (time.time() - self.plant_last_watered) / 86400.0)
+
     def plant_wilt(self):
-        days = max(0.0, (time.time() - self.plant_last_watered) / 86400.0)
+        days = self.plant_days_dry()
         return max(0.0, min(1.0, (days - 2.0) / 3.0))
 
-    def plant_overwater(self):
+    def current_water_level(self):
         hours_since_water = max(0.0, (time.time() - self.plant_last_watered) / 3600.0)
-        current_level = max(0.0, self.plant_water_level - hours_since_water / 6.0)
-        return current_level >= 4.0
+        return max(0.0, self.plant_water_level - hours_since_water / 6.0)
+
+    def plant_overwater(self):
+        return self.current_water_level() >= 4.0
+
+    def plant_vomiting(self):
+        return self.current_water_level() >= 5.5
 
     def manage_settings(self):
         ClockSettingsDialog(self).exec()
@@ -459,6 +467,9 @@ class AnalogClock(QWidget):
         # Referans görseldeki gibi dört renkli, yüzlü çizgi film çiçekleri.
         wilt = self.plant_wilt()
         overwater = self.plant_overwater()
+        vomiting = self.plant_vomiting()
+        thirsty = self.plant_days_dry() >= 2.0
+        sad_face = overwater or thirsty
         growth = self.plant_growth / 10.0
         painter.save()
         painter.translate(153, 25)
@@ -512,9 +523,19 @@ class AnalogClock(QWidget):
             painter.drawEllipse(-radius * 0.31, -radius * 0.12, radius * 0.07, radius * 0.08)
             painter.drawEllipse(radius * 0.22, -radius * 0.12, radius * 0.07, radius * 0.08)
             painter.setPen(QPen(QColor("#8a4b32"), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            if overwater:
-                # Fazla sulanınca yüzü bulanmış gibi aşağı dönük ağız
+            if vomiting:
+                # Çok fazla sulanınca kusma efekti.
                 painter.drawArc(QRectF(-radius * 0.22, radius * 0.12, radius * 0.44, radius * 0.28), 20 * 16, 140 * 16)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor("#78b957"))
+                painter.drawEllipse(QRectF(radius * 0.48, radius * 0.28, radius * 0.22, radius * 0.36))
+                painter.drawEllipse(QRectF(radius * 0.57, radius * 0.48, radius * 0.15, radius * 0.22))
+                painter.setPen(QPen(QColor("#75a85a"), 2))
+                painter.drawPoint(int(-radius * 0.55), int(radius * 0.18))
+                painter.drawPoint(int(radius * 0.55), int(radius * 0.18))
+            elif sad_face:
+                # İki gün susuz kalınca veya fazla su alınca üzgün yüz.
+                painter.drawArc(QRectF(-radius * 0.24, radius * 0.12, radius * 0.48, radius * 0.32), 20 * 16, 140 * 16)
                 painter.setPen(QPen(QColor("#75a85a"), 2))
                 painter.drawPoint(int(-radius * 0.55), int(radius * 0.18))
                 painter.drawPoint(int(radius * 0.55), int(radius * 0.18))
@@ -528,19 +549,19 @@ class AnalogClock(QWidget):
         flower(-22, 20, "#f3a51d", 19, 8)
         painter.restore()
 
-        # Saksı: büyüme arttıkça biraz genişler, yeri sabit kalır.
-        pot_growth = growth * 5
+        # Saksı büyütüldü; çiçeklerin sapları ve yaprakları saksının içinde kalır.
+        pot_growth = growth * 7
         painter.setPen(QPen(QColor("#9c5737"), 1))
         painter.setBrush(QColor("#d77d50"))
         painter.drawPolygon([
-            QPoint(int(119-pot_growth), 68), QPoint(int(187+pot_growth), 68),
-            QPoint(int(178+pot_growth), 105), QPoint(int(128-pot_growth), 105)
+            QPoint(int(105-pot_growth), 68), QPoint(int(201+pot_growth), 68),
+            QPoint(int(190+pot_growth), 119), QPoint(int(116-pot_growth), 119)
         ])
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor("#f0a16e"))
-        painter.drawRoundedRect(int(115-pot_growth), 63, int(76+pot_growth*2), 10, 4, 4)
+        painter.drawRoundedRect(int(99-pot_growth), 62, int(108+pot_growth*2), 12, 5, 5)
         painter.setBrush(QColor("#a85f40"))
-        painter.drawEllipse(146, 82, 14, 5)
+        painter.drawEllipse(146, 91, 14, 5)
 
         # Sulama kabı yalnızca sulama sırasında çiçeğin dibinde görünür.
         if time.monotonic() < self.watering_until:
