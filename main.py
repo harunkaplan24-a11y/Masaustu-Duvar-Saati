@@ -420,11 +420,13 @@ class AnalogClock(QWidget):
         return max(0.0, self.plant_water_level - hours_since_water / 6.0)
 
     def plant_overwater(self):
-        # Fazla sulama kaynaklı surat asıklığı 10 dakika sonra kendiliğinden geçer.
-        return self.current_water_level() >= 4.0 and (time.time() - self.plant_last_watered) < 600
+        # Fazla sulamanın tüm olumsuz yüz ifadeleri 10 dakika sonra düzelir.
+        still_recovering = (time.time() - self.plant_last_watered) < 600
+        return self.current_water_level() >= 4.0 and still_recovering
 
     def plant_vomiting(self):
-        return self.current_water_level() >= 5.5
+        still_recovering = (time.time() - self.plant_last_watered) < 600
+        return self.current_water_level() >= 5.5 and still_recovering
 
     def manage_settings(self):
         ClockSettingsDialog(self).exec()
