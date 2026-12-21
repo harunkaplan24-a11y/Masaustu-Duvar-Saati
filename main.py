@@ -293,7 +293,7 @@ class AnalogClock(QWidget):
         self.fired_alarms = set()
         self.hourly_chimes = set()
         self.active_popups = []
-        self.setToolTip("Saati veya bitkiyi sol tuşla tutup sürükleyebilirsin • 💧 Sula")
+        self.setToolTip("Saati veya bitkiyi sol tuşla tutup sürükleyebilirsin • Sağ tık: menü")
         self.settings_button = QPushButton("⚙", self)
         self.settings_button.hide()
         self.settings_button.setToolTip("Saat boyutu ve arka planı")
@@ -323,10 +323,6 @@ class AnalogClock(QWidget):
             "QPushButton:hover{background:#f4b6aa;color:#70231e;}"
         )
         self.close_button.clicked.connect(QApplication.quit)
-        self.water_button = QPushButton("💧 Sula", self)
-        self.water_button.setToolTip("Bitkiyi sula; büyüsün ve mutlu olsun.")
-        self.water_button.setStyleSheet("QPushButton{background:#d9f1ff;color:#17658a;border:1px solid #83c6e5;border-radius:12px;padding:5px 10px;font:bold 11px 'Segoe UI';} QPushButton:hover{background:#bde8fb;}")
-        self.water_button.clicked.connect(self.water_plant)
         self.set_clock_scale(self.clock_scale, persist=False)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
@@ -342,7 +338,6 @@ class AnalogClock(QWidget):
         self.settings_button.setGeometry(round(304*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
         self.close_button.setGeometry(round(348*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
         self.alarm_button.setGeometry(round(392*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
-        self.water_button.setGeometry(round(260*self.clock_scale), round(238*self.clock_scale), round(116*self.clock_scale), round(34*self.clock_scale))
         self.update()
         if persist:
             self.persist_settings()
@@ -360,8 +355,6 @@ class AnalogClock(QWidget):
         self.watering_animation_until = time.time() + 2.0
         self.persist_settings()
         self.update()
-        self.water_button.setText("🌱 Sulandı!")
-        QTimer.singleShot(1400, lambda: self.water_button.setText("💧 Sula"))
 
     def plant_wilt(self):
         days = max(0.0, (time.time() - self.plant_last_watered) / 86400.0)
@@ -555,7 +548,7 @@ class AnalogClock(QWidget):
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             elapsed = time.monotonic()
             tilt = -24 + math.sin(elapsed * 13) * 3
-            painter.translate(196, 66)
+            painter.translate(196, 40)
             painter.rotate(tilt)
             painter.setPen(QPen(QColor("#70452e"), 3))
             painter.setBrush(QColor("#d7a15d"))
@@ -597,6 +590,10 @@ class AnalogClock(QWidget):
 
     def show_menu(self, position):
         menu = QMenu(self)
+        water_action = QAction("💧 Çiçekleri sula", self)
+        water_action.triggered.connect(self.water_plant)
+        menu.addAction(water_action)
+        menu.addSeparator()
         alarm_action = QAction("Alarm / Hatırlatma ekle", self)
         alarm_action.triggered.connect(self.manage_alarms)
         menu.addAction(alarm_action)
