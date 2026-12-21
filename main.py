@@ -335,7 +335,7 @@ class AnalogClock(QWidget):
         self.settings_button.setGeometry(round(304*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
         self.close_button.setGeometry(round(348*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
         self.alarm_button.setGeometry(round(392*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
-        self.water_button.setGeometry(round(286*self.clock_scale), round(292*self.clock_scale), round(116*self.clock_scale), round(34*self.clock_scale))
+        self.water_button.setGeometry(round(286*self.clock_scale), round(208*self.clock_scale), round(116*self.clock_scale), round(34*self.clock_scale))
         self.update()
         if persist:
             self.persist_settings()
@@ -346,6 +346,7 @@ class AnalogClock(QWidget):
     def water_plant(self):
         self.plant_growth = min(10, self.plant_growth + 1)
         self.plant_last_watered = time.time()
+        self.watering_until = time.monotonic() + 2.5
         self.watering_animation_until = time.time() + 2.0
         self.persist_settings()
         self.update()
@@ -522,14 +523,6 @@ class AnalogClock(QWidget):
             return
         if event.button() == Qt.MouseButton.RightButton:
             self.show_menu(event.globalPosition().toPoint())
-            event.accept()
-            return
-        super().mousePressEvent(event)
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            # Pencereyi imlecin tuttuğu noktadan taşı; sürüklerken sıçrama yapmasın.
-            self.drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
             event.accept()
             return
         super().mousePressEvent(event)
