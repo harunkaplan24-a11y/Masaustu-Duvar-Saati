@@ -369,8 +369,8 @@ class AnalogClock(QWidget):
 
     def plant_overwater(self):
         hours_since_water = max(0.0, (time.time() - self.plant_last_watered) / 3600.0)
-        self.plant_water_level = max(0.0, self.plant_water_level - hours_since_water / 6.0)
-        return self.plant_water_level >= 4.0
+        current_level = max(0.0, self.plant_water_level - hours_since_water / 6.0)
+        return current_level >= 4.0
 
     def manage_settings(self):
         ClockSettingsDialog(self).exec()
