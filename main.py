@@ -327,6 +327,9 @@ class AnalogClock(QWidget):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.start(500)
+        self.animation_timer = QTimer(self)
+        self.animation_timer.timeout.connect(self.update)
+        self.animation_timer.start(33)
         self.show()
 
     def set_clock_scale(self, scale, persist=True):
@@ -335,7 +338,7 @@ class AnalogClock(QWidget):
         self.settings_button.setGeometry(round(304*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
         self.close_button.setGeometry(round(348*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
         self.alarm_button.setGeometry(round(392*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
-        self.water_button.setGeometry(round(286*self.clock_scale), round(208*self.clock_scale), round(116*self.clock_scale), round(34*self.clock_scale))
+        self.water_button.setGeometry(round(260*self.clock_scale), round(198*self.clock_scale), round(116*self.clock_scale), round(34*self.clock_scale))
         self.update()
         if persist:
             self.persist_settings()
@@ -489,28 +492,33 @@ class AnalogClock(QWidget):
         renderer.render(painter, QRectF(plant_x, plant_y, plant_size, plant_size * 1.09))
         painter.restore()
 
-        # Sula düğmesine basılınca sulama kabı dolar ve bitkiye su döker.
+        # Sulama kabı: düğmeye basılınca bitkiye doğru eğilir ve hareketli su döker.
         painter.save()
-        painter.translate(255, 90)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        watering = time.monotonic() < self.watering_until
+        elapsed = time.monotonic()
+        tilt = (-24 + math.sin(elapsed * 13) * 3) if watering else math.sin(elapsed * 2.2) * 2
+        painter.translate(260, 88)
+        painter.rotate(tilt)
         painter.setPen(QPen(QColor("#70452e"), 3))
         painter.setBrush(QColor("#d7a15d"))
         painter.drawRoundedRect(0, 0, 37, 29, 7, 7)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawArc(5, -10, 27, 25, 0, 180 * 16)
-        painter.drawLine(37, 8, 57, -5)
-        painter.drawLine(57, -5, 64, 0)
+        painter.drawLine(2, 8, -19, -5)
+        painter.drawLine(-19, -5, -27, 0)
         painter.setPen(QPen(QColor("#70452e"), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        painter.drawLine(2, 5, -5, -1)
-        if time.monotonic() < self.watering_until:
-            painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawLine(31, 5, 39, -2)
+        painter.setPen(Qt.PenStyle.NoPen)
+        if watering:
             painter.setBrush(QColor("#39bde8"))
             painter.drawRoundedRect(5, 12, 27, 14, 5, 5)
-            painter.drawEllipse(58, 4, 5, 8)
-            painter.drawEllipse(66, 9, 4, 7)
-            painter.drawEllipse(75, 12, 4, 7)
+            phase = (elapsed * 10) % 1.0
+            for i in range(4):
+                drop_x = -28 - i * 10
+                drop_y = 2 + ((phase + i * 0.23) % 1.0) * 28
+                painter.drawEllipse(QRectF(drop_x - 3, drop_y, 6, 9))
         else:
-            painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor("#b8d9e7"))
             painter.drawRoundedRect(5, 23, 27, 3, 2, 2)
         painter.restore()
