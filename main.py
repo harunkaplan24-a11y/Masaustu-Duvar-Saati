@@ -379,6 +379,9 @@ class AnalogClock(QWidget):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    # Alarm penceresi veya alarm yöneticisi kapanınca tüm uygulamanın
+    # kapanmasını engelle. Uygulama yalnızca saat üzerindeki X ile kapatılır.
+    app.setQuitOnLastWindowClosed(False)
     app.setApplicationName("Masaüstü Duvar Saati")
     clock = AnalogClock()
     # İlk çalıştırmada Windows oturum açılışına otomatik başlatma kaydı ekle.
