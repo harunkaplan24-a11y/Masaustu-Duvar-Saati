@@ -463,60 +463,76 @@ class AnalogClock(QWidget):
         painter.setBrush(QColor(255, 105, 95))
         painter.drawEllipse(-4, -4, 8, 8)
 
-        # Üç renkli çiçek: eski, sevilen tasarımı koru; sulamayla büyüsün ve solsun.
+        # Referans görseldeki gibi dört renkli, yüzlü çizgi film çiçekleri.
         wilt = self.plant_wilt()
         overwater = self.plant_overwater()
         growth = self.plant_growth / 10.0
         painter.save()
         painter.translate(153, 25)
         painter.rotate(self.plant_sway + wilt * 5)
-        # Saplar
-        stem_color = QColor("#347a4b")
-        if wilt > 0.02:
-            stem_color = QColor("#78936a")
+        stem_color = QColor("#347a4b") if wilt <= 0.02 else QColor("#78936a")
         painter.setPen(QPen(stem_color, 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        painter.drawLine(-22, 66, -28, -42)
-        painter.drawLine(0, 66, 3, -58)
-        painter.drawLine(22, 66, 29, -34)
-        # Yapraklar
+        painter.drawLine(-40, 76, -48, -34)
+        painter.drawLine(4, 76, 7, -66)
+        painter.drawLine(48, 76, 53, -30)
+        painter.drawLine(-12, 76, -22, 20)
         painter.setPen(Qt.PenStyle.NoPen)
         leaf = QColor("#4f9b61") if wilt <= 0.02 else QColor("#9a9b58")
         painter.setBrush(leaf)
-        painter.drawEllipse(-34, 20, 19, 9)
-        painter.drawEllipse(7, 7, 20, 9)
-        painter.drawEllipse(-8, 39, 19, 9)
-        painter.drawEllipse(-31, -4, 16, 8)
-        painter.drawEllipse(17, -17, 17, 8)
+        for x, y, angle in [(-28, 38, -25), (18, 30, 25), (-50, 57, 35), (42, 53, -30), (0, 60, 0)]:
+            painter.save()
+            painter.translate(x, y)
+            painter.rotate(angle)
+            painter.drawEllipse(-18, -7, 36, 14)
+            painter.restore()
 
-        def flower(cx, cy, petal_color):
+        def flower(cx, cy, petal_color, radius=23, petals=10):
             base = QColor(petal_color)
             if wilt > 0.02:
-                base = base.lighter(100 + int(25 * wilt))
-            for angle in range(0, 360, 45):
+                base = base.lighter(100 + int(22 * wilt))
+            painter.save()
+            painter.translate(cx, cy)
+            painter.scale(1.0 + growth * 0.22, 1.0 + growth * 0.22)
+            # Dolgun, yuvarlak taç yapraklar
+            for angle in range(0, 360, int(360 / petals)):
                 painter.save()
-                painter.translate(cx, cy)
                 painter.rotate(angle)
-                painter.setPen(QPen(base.darker(135), 0.8))
+                painter.setPen(QPen(base.darker(155), 1.2))
                 painter.setBrush(base)
-                painter.drawEllipse(-5.5, -20, 11, 23)
-                painter.setPen(QPen(QColor(255, 255, 255, 105), 1))
-                painter.drawLine(-1, -17, -1, -7)
+                painter.drawEllipse(-radius * 0.34, -radius * 1.02, radius * 0.68, radius * 0.88)
+                painter.setPen(QPen(QColor(255, 255, 255, 95), 1.2))
+                painter.drawLine(-2, -radius * 0.91, -2, -radius * 0.48)
                 painter.restore()
-            painter.setPen(QPen(QColor("#b87932"), 1))
-            painter.setBrush(QColor("#e9a83e"))
-            painter.drawEllipse(cx - 8, cy - 8, 16, 16)
-            painter.setBrush(QColor("#ffdf78"))
-            painter.drawEllipse(cx - 4, cy - 4, 8, 8)
+            # Sarı yüz merkezi
+            painter.setPen(QPen(QColor("#a66d28"), 1.4))
+            painter.setBrush(QColor("#ffdf62"))
+            painter.drawEllipse(-radius * 0.76, -radius * 0.76, radius * 1.52, radius * 1.52)
+            painter.setPen(QPen(QColor("#ffffff"), 1.2))
+            painter.setBrush(QColor("#ffffff"))
+            painter.drawEllipse(-radius * 0.43, -radius * 0.27, radius * 0.34, radius * 0.43)
+            painter.drawEllipse(radius * 0.10, -radius * 0.27, radius * 0.34, radius * 0.43)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor("#24352a"))
+            painter.drawEllipse(-radius * 0.34, -radius * 0.14, radius * 0.17, radius * 0.25)
+            painter.drawEllipse(radius * 0.19, -radius * 0.14, radius * 0.17, radius * 0.25)
+            painter.setBrush(QColor("#ffffff"))
+            painter.drawEllipse(-radius * 0.31, -radius * 0.12, radius * 0.07, radius * 0.08)
+            painter.drawEllipse(radius * 0.22, -radius * 0.12, radius * 0.07, radius * 0.08)
+            painter.setPen(QPen(QColor("#8a4b32"), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            if overwater:
+                # Fazla sulanınca yüzü bulanmış gibi aşağı dönük ağız
+                painter.drawArc(QRectF(-radius * 0.22, radius * 0.12, radius * 0.44, radius * 0.28), 20 * 16, 140 * 16)
+                painter.setPen(QPen(QColor("#75a85a"), 2))
+                painter.drawPoint(int(-radius * 0.55), int(radius * 0.18))
+                painter.drawPoint(int(radius * 0.55), int(radius * 0.18))
+            else:
+                painter.drawArc(QRectF(-radius * 0.24, radius * 0.02, radius * 0.48, radius * 0.42), 200 * 16, 140 * 16)
+            painter.restore()
 
-        flower(-28, -44, "#ed8eaa")
-        flower(3, -60, "#f1c95f")
-        flower(29, -36, "#a991d4")
-        if overwater:
-            painter.setPen(QPen(QColor("#59452e"), 1.5))
-            painter.drawPoint(-1, -62)
-            painter.drawPoint(7, -62)
-            painter.setPen(QPen(QColor("#59452e"), 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            painter.drawArc(0, -59, 8, 6, 20 * 16, 140 * 16)
+        flower(-48, -34, "#ed79ad", 26, 9)
+        flower(7, -66, "#c91f32", 25, 12)
+        flower(53, -30, "#e94a36", 25, 8)
+        flower(-22, 20, "#f3a51d", 19, 8)
         painter.restore()
 
         # Saksı: büyüme arttıkça biraz genişler, yeri sabit kalır.
