@@ -272,7 +272,7 @@ class AnalogClock(QWidget):
             | Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setFixedSize(380, 270)
+        self.setFixedSize(460, 340)
         self.setMouseTracking(True)
         self.drag_offset = QPoint()
         self.pointer_pos = QPoint(-1000, -1000)
@@ -284,6 +284,7 @@ class AnalogClock(QWidget):
         self.background_pixmap = QPixmap(self.background_image) if self.background_image and os.path.exists(self.background_image) else QPixmap()
         self.plant_growth = max(0, min(10, int(self.settings.get("plant_growth", 0))))
         self.plant_last_watered = float(self.settings.get("plant_last_watered", time.time()))
+        self.watering_animation_until = 0.0
         self.alarms = []
         self.alarms_enabled = False
         self.fired_alarms = set()
@@ -328,11 +329,11 @@ class AnalogClock(QWidget):
 
     def set_clock_scale(self, scale, persist=True):
         self.clock_scale = max(0.7, min(1.6, float(scale)))
-        self.resize(round(380 * self.clock_scale), round(270 * self.clock_scale))
-        self.settings_button.setGeometry(round(224*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
-        self.close_button.setGeometry(round(268*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
-        self.alarm_button.setGeometry(round(312*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
-        self.water_button.setGeometry(round(198*self.clock_scale), round(226*self.clock_scale), round(112*self.clock_scale), round(32*self.clock_scale))
+        self.resize(round(460 * self.clock_scale), round(340 * self.clock_scale))
+        self.settings_button.setGeometry(round(304*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
+        self.close_button.setGeometry(round(348*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
+        self.alarm_button.setGeometry(round(392*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
+        self.water_button.setGeometry(round(286*self.clock_scale), round(292*self.clock_scale), round(116*self.clock_scale), round(34*self.clock_scale))
         self.update()
         if persist:
             self.persist_settings()
@@ -343,6 +344,7 @@ class AnalogClock(QWidget):
     def water_plant(self):
         self.plant_growth = min(10, self.plant_growth + 1)
         self.plant_last_watered = time.time()
+        self.watering_animation_until = time.time() + 2.0
         self.persist_settings()
         self.update()
         self.water_button.setText("🌱 Sulandı!")
@@ -389,7 +391,7 @@ class AnalogClock(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.scale(self.clock_scale, self.clock_scale)
-        painter.translate(95, 105)
+        painter.translate(115, 110)
         painter.setPen(Qt.PenStyle.NoPen)
         clock_rect = __import__("PySide6.QtCore", fromlist=["QRectF"]).QRectF(-88, -88, 176, 176)
         if not self.background_pixmap.isNull():
@@ -537,11 +539,26 @@ class AnalogClock(QWidget):
         painter.setPen(QPen(QColor("#f6c19b"), 2))
         painter.drawLine(132, 82, 174, 82)
         painter.drawLine(135, 91, 171, 91)
-        if time.time() - self.plant_last_watered < 8:
+        # Sulama aparatı: bitkinin sağında sürekli görünür.
+        painter.save()
+        painter.setPen(QPen(QColor("#54798a"), 2))
+        painter.setBrush(QColor("#8fd0df"))
+        painter.drawRoundedRect(337, 178, 29, 36, 7, 7)
+        painter.setBrush(QColor("#b8e8ed"))
+        painter.drawEllipse(341, 174, 21, 10)
+        painter.setBrush(QColor("#8fd0df"))
+        painter.drawPolygon([QPoint(360, 185), QPoint(382, 175), QPoint(386, 181), QPoint(364, 196)])
+        painter.setBrush(QColor("#54798a"))
+        painter.drawEllipse(380, 173, 9, 7)
+        painter.setBrush(QColor("#d8f5f7"))
+        painter.drawEllipse(345, 184, 8, 20)
+        painter.restore()
+        if time.time() < self.watering_animation_until:
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(105, 205, 245, 220))
-            painter.drawEllipse(183, 51, 7, 11)
-            painter.drawEllipse(192, 57, 5, 8)
+            painter.setBrush(QColor(70, 180, 235, 230))
+            painter.drawEllipse(385, 185, 6, 10)
+            painter.drawEllipse(391, 195, 5, 8)
+            painter.drawEllipse(380, 198, 5, 8)
         painter.end()
 
     def mousePressEvent(self, event):
