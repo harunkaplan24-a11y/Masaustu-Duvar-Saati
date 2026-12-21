@@ -1,13 +1,18 @@
 import math
 import sys
+import threading
+import time
 import winreg
-from datetime import datetime
-from PySide6.QtCore import Qt, QTimer, QPoint
+from datetime import datetime, timedelta
+from PySide6.QtCore import Qt, QTimer, QPoint, QTime
 from PySide6.QtGui import QColor, QPainter, QPen, QBrush, QAction, QFont
-from PySide6.QtWidgets import QApplication, QWidget, QMenu, QMessageBox
+from PySide6.QtWidgets import (
+    QApplication, QWidget, QMenu, QMessageBox, QDialog, QTimeEdit,
+    QLineEdit, QListWidget, QPushButton, QVBoxLayout, QHBoxLayout, QLabel
+)
 
 APP_NAME = "MasaustuDuvarSaati"
-RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+RUN_KEY = r"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
 
 
 def startup_enabled():
@@ -27,16 +32,139 @@ def set_startup(enabled):
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
         if enabled:
             executable = sys.executable
-            if getattr(sys, "frozen", False):
-                command = f'"{executable}"'
-            else:
-                command = f'"{executable}" "{__file__}"'
+            command = f'"{executable}"' if getattr(sys, "frozen", False) else f'"{executable}" "{__file__}"'
             winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, command)
         else:
             try:
                 winreg.DeleteValue(key, APP_NAME)
             except FileNotFoundError:
                 pass
+
+
+def cuckoo_sound():
+    # Windows sistem sesi: guguk kuşunu andıran iki perdeli çağrı.
+    if sys.platform == "win32":
+        try:
+            import winsound
+            for _ in range(2):
+                winsound.Beep(880, 180)
+                time.sleep(0.08)
+                winsound.Beep(660, 320)
+                time.sleep(0.18)
+        except Exception:
+            pass
+
+
+class AlarmPopup(QWidget):
+    def __init__(self, reminder):
+        super().__init__()
+        self.reminder = reminder
+        self.setWindowTitle("Hatırlatma")
+        self.setWindowFlags(Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
+        self.setFixedSize(360, 270)
+        self.setStyleSheet("background:#fff8e8;")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 10, 18, 14)
+        self.message = QLabel(reminder or "Hatırlatma zamanı!")
+        self.message.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.message.setWordWrap(True)
+        self.message.setStyleSheet("font: bold 15px 'Segoe UI'; color:#263238;")
+        layout.addWidget(self.message)
+        self.close_button = QPushButton("Tamam, kapat")
+        self.close_button.setStyleSheet(
+            "QPushButton{background:#286b50;color:white;border:0;border-radius:9px;"
+            "padding:10px 22px;font:bold 12px 'Segoe UI';}"
+            "QPushButton:hover{background:#1e543e;}"
+        )
+        self.close_button.clicked.connect(self.close)
+        self.close_button.hide()
+        layout.addWidget(self.close_button, alignment=Qt.AlignmentFlag.AlignCenter)
+        self.show()
+        QTimer.singleShot(5000, self.close_button.show)
+        threading.Thread(target=cuckoo_sound, daemon=True).start()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        # Not kağıdı
+        p.setPen(QPen(QColor("#d6c59d"), 1))
+        p.setBrush(QColor("#fffdf5"))
+        p.drawRoundedRect(222, 22, 112, 83, 7, 7)
+        p.setPen(QPen(QColor("#b7a77f"), 1))
+        for y in (48, 65, 82):
+            p.drawLine(235, y, 320, y)
+        # Kuş: gövde, kanat, kafa ve gaga
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#4b9b78"))
+        p.drawEllipse(42, 35, 142, 112)
+        p.setBrush(QColor("#75bd91"))
+        p.drawEllipse(65, 78, 82, 52)
+        p.setBrush(QColor("#4b9b78"))
+        p.drawEllipse(105, 17, 72, 72)
+        p.setBrush(QColor("#f4c95d"))
+        p.drawPolygon([QPoint(170, 48), QPoint(202, 58), QPoint(170, 67)])
+        p.setBrush(QColor("#ffffff"))
+        p.drawEllipse(148, 37, 13, 13)
+        p.setBrush(QColor("#263238"))
+        p.drawEllipse(153, 41, 6, 6)
+        p.setBrush(QColor("#e9a4a0"))
+        p.drawEllipse(132, 62, 18, 10)
+        # Kuşun elindeki not kağıdına uzanan kanat
+        p.setPen(QPen(QColor("#36775b"), 10, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.drawLine(151, 104, 224, 92)
+        p.end()
+
+
+class AlarmManager(QDialog):
+    def __init__(self, parent, alarms):
+        super().__init__(parent)
+        self.setWindowTitle("Alarm ve hatırlatmalar")
+        self.setMinimumWidth(350)
+        self.alarms = alarms
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("Her gün çalacak alarm saatini ve notunu ekle:"))
+        row = QHBoxLayout()
+        self.time_edit = QTimeEdit()
+        self.time_edit.setDisplayFormat("HH:mm")
+        self.time_edit.setTime(QTime.currentTime().addSecs(60))
+        self.note_edit = QLineEdit()
+        self.note_edit.setPlaceholderText("Hatırlatma notu (isteğe bağlı)")
+        row.addWidget(self.time_edit)
+        row.addWidget(self.note_edit, 1)
+        layout.addLayout(row)
+        self.list_widget = QListWidget()
+        self.refresh_list()
+        layout.addWidget(self.list_widget)
+        buttons = QHBoxLayout()
+        add_button = QPushButton("Alarm ekle")
+        remove_button = QPushButton("Seçileni sil")
+        add_button.clicked.connect(self.add_alarm)
+        remove_button.clicked.connect(self.remove_alarm)
+        buttons.addWidget(add_button)
+        buttons.addWidget(remove_button)
+        layout.addLayout(buttons)
+        close_button = QPushButton("Kapat")
+        close_button.clicked.connect(self.accept)
+        layout.addWidget(close_button)
+
+    def refresh_list(self):
+        self.list_widget.clear()
+        for alarm in self.alarms:
+            self.list_widget.addItem(f'{alarm["time"]}  —  {alarm["note"] or "Hatırlatma"}')
+
+    def add_alarm(self):
+        item = {"time": self.time_edit.time().toString("HH:mm"), "note": self.note_edit.text().strip()}
+        if item not in self.alarms:
+            self.alarms.append(item)
+            self.alarms.sort(key=lambda a: a["time"])
+            self.refresh_list()
+            self.note_edit.clear()
+
+    def remove_alarm(self):
+        index = self.list_widget.currentRow()
+        if index >= 0:
+            del self.alarms[index]
+            self.refresh_list()
 
 
 class AnalogClock(QWidget):
@@ -51,11 +179,25 @@ class AnalogClock(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setFixedSize(190, 190)
         self.drag_offset = QPoint()
+        self.alarms = []
+        self.fired_alarms = set()
+        self.active_popups = []
         self.setToolTip("Taşımak için sol tuşla sürükle • Ayarlar için sağ tık")
         self.timer = QTimer(self)
-        self.timer.timeout.connect(self.update)
-        self.timer.start(50)
+        self.timer.timeout.connect(self.tick)
+        self.timer.start(500)
         self.show()
+
+    def tick(self):
+        self.update()
+        now = datetime.now()
+        for alarm in self.alarms:
+            key = (now.date().isoformat(), alarm["time"])
+            if now.strftime("%H:%M") == alarm["time"] and key not in self.fired_alarms:
+                self.fired_alarms.add(key)
+                popup = AlarmPopup(alarm["note"])
+                self.active_popups.append(popup)
+                popup.destroyed.connect(lambda _=None, p=popup: self.active_popups.remove(p) if p in self.active_popups else None)
 
     def paintEvent(self, event):
         side = min(self.width(), self.height())
@@ -64,15 +206,11 @@ class AnalogClock(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.translate(self.width() / 2, self.height() / 2)
         painter.scale(side / 190.0, side / 190.0)
-
-        # Hafif gölgeli, yarı saydam kadran
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(15, 20, 28, 185))
         painter.drawEllipse(-88, -88, 176, 176)
         painter.setBrush(QColor(255, 255, 255, 12))
         painter.drawEllipse(-82, -82, 164, 164)
-
-        # Dış çerçeve ve saat işaretleri
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.setPen(QPen(QColor(255, 255, 255, 185), 2))
         painter.drawEllipse(-88, -88, 176, 176)
@@ -83,17 +221,12 @@ class AnalogClock(QWidget):
             painter.setPen(QPen(QColor(255, 255, 255, 225), 2.2 if major else 1))
             painter.drawLine(0, -77 if major else -80, 0, -68 if major else -76)
             painter.restore()
-
-        # Saat rakamları
         painter.setPen(QColor(255, 255, 255, 230))
         painter.setFont(QFont("Segoe UI", 10, QFont.Weight.DemiBold))
         for number in range(1, 13):
             angle = math.radians(number * 30 - 90)
-            x = math.cos(angle) * 57
-            y = math.sin(angle) * 57
-            painter.drawText(int(x - 8), int(y - 8), 16, 16,
-                             Qt.AlignmentFlag.AlignCenter, str(number))
-
+            x, y = math.cos(angle) * 57, math.sin(angle) * 57
+            painter.drawText(int(x - 8), int(y - 8), 16, 16, Qt.AlignmentFlag.AlignCenter, str(number))
         seconds = now.second + now.microsecond / 1_000_000
         minutes = now.minute + seconds / 60
         hours = (now.hour % 12) + minutes / 60
@@ -101,8 +234,7 @@ class AnalogClock(QWidget):
         def hand(angle, length, width, color, tail=0):
             painter.save()
             painter.rotate(angle)
-            painter.setPen(QPen(color, width, Qt.PenStyle.SolidLine,
-                                Qt.PenCapStyle.RoundCap))
+            painter.setPen(QPen(color, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             painter.drawLine(0, tail, 0, -length)
             painter.restore()
 
@@ -128,6 +260,10 @@ class AnalogClock(QWidget):
 
     def show_menu(self, position):
         menu = QMenu(self)
+        alarm_action = QAction("Alarm / Hatırlatma ekle", self)
+        alarm_action.triggered.connect(self.manage_alarms)
+        menu.addAction(alarm_action)
+        menu.addSeparator()
         startup_action = QAction("Bilgisayar açılınca başlat", self)
         startup_action.setCheckable(True)
         startup_action.setChecked(startup_enabled())
@@ -138,6 +274,10 @@ class AnalogClock(QWidget):
         exit_action.triggered.connect(QApplication.quit)
         menu.addAction(exit_action)
         menu.exec(position)
+
+    def manage_alarms(self):
+        dialog = AlarmManager(self, self.alarms)
+        dialog.exec()
 
     def change_startup(self, enabled):
         try:
