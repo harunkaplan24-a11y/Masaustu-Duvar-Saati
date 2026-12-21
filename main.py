@@ -149,12 +149,12 @@ class AlarmPopup(QWidget):
         self.setFixedSize(360, 270)
         self.setStyleSheet("background:#fff8e8;")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 150, 18, 12)
+        layout.setContentsMargins(18, 205, 18, 12)
         self.message = QLabel(reminder or "Hatırlatma zamanı!")
         self.message.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.message.setWordWrap(True)
         self.message.setStyleSheet("font: bold 15px 'Segoe UI'; color:#263238;")
-        layout.addWidget(self.message)
+        self.message.hide()  # Not, kuşun tuttuğu kağıtta çizilir.
         self.close_button = QPushButton("Tamam, kapat")
         self.close_button.setStyleSheet(
             "QPushButton{background:#286b50;color:white;border:0;border-radius:9px;"
@@ -164,6 +164,9 @@ class AlarmPopup(QWidget):
         self.close_button.clicked.connect(self.close)
         self.close_button.hide()
         layout.addWidget(self.close_button, alignment=Qt.AlignmentFlag.AlignCenter)
+        self.animation_timer = QTimer(self)
+        self.animation_timer.timeout.connect(self.update)
+        self.animation_timer.start(45)
         self.show()
         QTimer.singleShot(5000, self.close_button.show)
         threading.Thread(target=cuckoo_sound, daemon=True).start()
@@ -171,13 +174,19 @@ class AlarmPopup(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        # Not kağıdı
-        p.setPen(QPen(QColor("#d6c59d"), 1))
+        # Kuşun kanadının ucunda tuttuğu not kağıdı.
+        paper = QRectF(204, 25, 139, 119)
+        p.setPen(QPen(QColor("#b7a77f"), 1.5))
         p.setBrush(QColor("#fffdf5"))
-        p.drawRoundedRect(222, 22, 112, 83, 7, 7)
-        p.setPen(QPen(QColor("#b7a77f"), 1))
-        for y in (48, 65, 82):
-            p.drawLine(235, y, 320, y)
+        p.drawRoundedRect(paper, 8, 8)
+        p.setPen(QPen(QColor("#e4d9bd"), 1))
+        for y in (49, 70, 91, 112):
+            p.drawLine(216, y, 331, y)
+        note = self.reminder.strip() or "Hatırlatma zamanı!"
+        p.setPen(QColor("#35463b"))
+        p.setFont(QFont("Segoe UI", 9, QFont.Weight.Bold))
+        p.drawText(QRectF(215, 34, 117, 99),
+                   Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, note)
         # Kuş: gövde, kanat, kafa ve gaga
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor("#4b9b78"))
@@ -196,7 +205,31 @@ class AlarmPopup(QWidget):
         p.drawEllipse(132, 62, 18, 10)
         # Kuşun elindeki not kağıdına uzanan kanat
         p.setPen(QPen(QColor("#36775b"), 10, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        p.drawLine(151, 104, 224, 92)
+        p.drawLine(151, 104, 222, 104)
+
+        # Yanında neşeyle uçuşan iki minik kuş; kanatları sürekli çırpar.
+        flap = math.sin(time.monotonic() * 13.0)
+        def tiny_bird(cx, cy, color, phase=0.0, scale=1.0):
+            p.save()
+            p.translate(cx, cy + math.sin(time.monotonic() * 4.0 + phase) * 3)
+            p.scale(scale, scale)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(color))
+            p.drawEllipse(-11, -5, 22, 13)
+            p.drawEllipse(3, -11, 12, 12)
+            p.setBrush(QColor("#f4c95d"))
+            p.drawPolygon([QPoint(14, -7), QPoint(22, -4), QPoint(14, -1)])
+            p.setBrush(QColor("#ffffff"))
+            p.drawEllipse(9, -9, 4, 4)
+            p.setBrush(QColor("#263238"))
+            p.drawEllipse(11, -8, 2, 2)
+            p.setPen(QPen(QColor(color).darker(125), 3,
+                          Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            wing_y = -8 - abs(flap) * 10
+            p.drawLine(-2, -1, -8, wing_y)
+            p.restore()
+        tiny_bird(36, 178, "#f0a85c", 0.0, 0.9)
+        tiny_bird(290, 174, "#79b9d4", 1.8, 0.78)
         p.end()
 
 
