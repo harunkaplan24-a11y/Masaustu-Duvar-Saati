@@ -285,6 +285,7 @@ class AnalogClock(QWidget):
         self.background_pixmap = QPixmap(self.background_image) if self.background_image and os.path.exists(self.background_image) else QPixmap()
         self.plant_growth = max(0, min(10, int(self.settings.get("plant_growth", 0))))
         self.plant_last_watered = float(self.settings.get("plant_last_watered", time.time()))
+        self.plant_water_level = max(0.0, min(10.0, float(self.settings.get("plant_water_level", 0.0))))
         self.watering_until = 0.0
         self.watering_animation_until = 0.0
         self.alarms = []
@@ -294,6 +295,7 @@ class AnalogClock(QWidget):
         self.active_popups = []
         self.setToolTip("Saati veya bitkiyi sol tuşla tutup sürükleyebilirsin • 💧 Sula")
         self.settings_button = QPushButton("⚙", self)
+        self.settings_button.hide()
         self.settings_button.setToolTip("Saat boyutu ve arka planı")
         self.settings_button.setStyleSheet(
             "QPushButton{background:rgba(235,245,255,225);color:#36536b;"
@@ -302,6 +304,7 @@ class AnalogClock(QWidget):
         )
         self.settings_button.clicked.connect(self.manage_settings)
         self.alarm_button = QPushButton("⏰", self)
+        self.alarm_button.hide()
         self.alarm_button.setGeometry(388, 8, 38, 38)
         self.alarm_button.setToolTip("Alarm / Hatırlatma ekle")
         self.alarm_button.setStyleSheet(
@@ -311,6 +314,7 @@ class AnalogClock(QWidget):
         )
         self.alarm_button.clicked.connect(self.manage_alarms)
         self.close_button = QPushButton("×", self)
+        self.close_button.hide()
         self.close_button.setGeometry(344, 8, 38, 38)
         self.close_button.setToolTip("Saati kapat")
         self.close_button.setStyleSheet(
@@ -344,11 +348,14 @@ class AnalogClock(QWidget):
             self.persist_settings()
 
     def persist_settings(self):
-        save_settings({"scale": self.clock_scale, "clock_color": self.clock_bg.name(), "background_image": self.background_image, "plant_growth": self.plant_growth, "plant_last_watered": self.plant_last_watered})
+        save_settings({"scale": self.clock_scale, "clock_color": self.clock_bg.name(), "background_image": self.background_image, "plant_growth": self.plant_growth, "plant_last_watered": self.plant_last_watered, "plant_water_level": self.plant_water_level})
 
     def water_plant(self):
+        now = time.time()
+        hours_since_water = max(0.0, (now - self.plant_last_watered) / 3600.0)
+        self.plant_water_level = max(0.0, self.plant_water_level - hours_since_water / 6.0) + 1.0
         self.plant_growth = min(10, self.plant_growth + 1)
-        self.plant_last_watered = time.time()
+        self.plant_last_watered = now
         self.watering_until = time.monotonic() + 2.5
         self.watering_animation_until = time.time() + 2.0
         self.persist_settings()
@@ -359,6 +366,11 @@ class AnalogClock(QWidget):
     def plant_wilt(self):
         days = max(0.0, (time.time() - self.plant_last_watered) / 86400.0)
         return max(0.0, min(1.0, (days - 2.0) / 3.0))
+
+    def plant_overwater(self):
+        hours_since_water = max(0.0, (time.time() - self.plant_last_watered) / 3600.0)
+        self.plant_water_level = max(0.0, self.plant_water_level - hours_since_water / 6.0)
+        return self.plant_water_level >= 4.0
 
     def manage_settings(self):
         ClockSettingsDialog(self).exec()
@@ -453,6 +465,7 @@ class AnalogClock(QWidget):
 
         # Üç renkli çiçek: eski, sevilen tasarımı koru; sulamayla büyüsün ve solsun.
         wilt = self.plant_wilt()
+        overwater = self.plant_overwater()
         growth = self.plant_growth / 10.0
         painter.save()
         painter.translate(153, 25)
@@ -498,6 +511,12 @@ class AnalogClock(QWidget):
         flower(-28, -44, "#ed8eaa")
         flower(3, -60, "#f1c95f")
         flower(29, -36, "#a991d4")
+        if overwater:
+            painter.setPen(QPen(QColor("#59452e"), 1.5))
+            painter.drawPoint(-1, -62)
+            painter.drawPoint(7, -62)
+            painter.setPen(QPen(QColor("#59452e"), 1.7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawArc(0, -59, 8, 6, 20 * 16, 140 * 16)
         painter.restore()
 
         # Saksı: büyüme arttıkça biraz genişler, yeri sabit kalır.
@@ -514,36 +533,31 @@ class AnalogClock(QWidget):
         painter.setBrush(QColor("#a85f40"))
         painter.drawEllipse(146, 82, 14, 5)
 
-        # Sulama kabı: düğmeye basılınca bitkiye doğru eğilir ve hareketli su döker.
-        painter.save()
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        watering = time.monotonic() < self.watering_until
-        elapsed = time.monotonic()
-        tilt = (-24 + math.sin(elapsed * 13) * 3) if watering else math.sin(elapsed * 2.2) * 2
-        painter.translate(260, 88)
-        painter.rotate(tilt)
-        painter.setPen(QPen(QColor("#70452e"), 3))
-        painter.setBrush(QColor("#d7a15d"))
-        painter.drawRoundedRect(0, 0, 37, 29, 7, 7)
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawArc(5, -10, 27, 25, 0, 180 * 16)
-        painter.drawLine(2, 8, -19, -5)
-        painter.drawLine(-19, -5, -27, 0)
-        painter.setPen(QPen(QColor("#70452e"), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        painter.drawLine(31, 5, 39, -2)
-        painter.setPen(Qt.PenStyle.NoPen)
-        if watering:
+        # Sulama kabı yalnızca sulama sırasında çiçeğin dibinde görünür.
+        if time.monotonic() < self.watering_until:
+            painter.save()
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            elapsed = time.monotonic()
+            tilt = -24 + math.sin(elapsed * 13) * 3
+            painter.translate(196, 66)
+            painter.rotate(tilt)
+            painter.setPen(QPen(QColor("#70452e"), 3))
+            painter.setBrush(QColor("#d7a15d"))
+            painter.drawRoundedRect(0, 0, 34, 26, 7, 7)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawArc(5, -9, 25, 23, 0, 180 * 16)
+            painter.drawLine(2, 8, -16, -4)
+            painter.drawLine(-16, -4, -23, 1)
+            painter.setPen(QPen(QColor("#70452e"), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawLine(28, 5, 36, -2)
+            painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor("#39bde8"))
-            painter.drawRoundedRect(5, 12, 27, 14, 5, 5)
             phase = (elapsed * 10) % 1.0
             for i in range(4):
-                drop_x = -28 - i * 10
-                drop_y = 2 + ((phase + i * 0.23) % 1.0) * 28
-                painter.drawEllipse(QRectF(drop_x - 3, drop_y, 6, 9))
-        else:
-            painter.setBrush(QColor("#b8d9e7"))
-            painter.drawRoundedRect(5, 23, 27, 3, 2, 2)
-        painter.restore()
+                drop_x = -25 - i * 7
+                drop_y = 2 + ((phase + i * 0.23) % 1.0) * 22
+                painter.drawEllipse(QRectF(drop_x - 2, drop_y, 5, 7))
+            painter.restore()
         painter.end()
 
     def mousePressEvent(self, event):
@@ -571,13 +585,11 @@ class AnalogClock(QWidget):
         alarm_action.triggered.connect(self.manage_alarms)
         menu.addAction(alarm_action)
         menu.addSeparator()
-        startup_action = QAction("Bilgisayar açılınca başlat", self)
-        startup_action.setCheckable(True)
-        startup_action.setChecked(startup_enabled())
-        startup_action.setEnabled(False)
-        menu.addAction(startup_action)
+        settings_action = QAction("Ayarlar", self)
+        settings_action.triggered.connect(self.manage_settings)
+        menu.addAction(settings_action)
         menu.addSeparator()
-        exit_action = QAction("Saati kapat", self)
+        exit_action = QAction("Kapat", self)
         exit_action.triggered.connect(QApplication.quit)
         menu.addAction(exit_action)
         menu.exec(position)
