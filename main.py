@@ -272,7 +272,7 @@ class AnalogClock(QWidget):
             | Qt.WindowType.Tool
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setFixedSize(380, 250)
+        self.setFixedSize(380, 270)
         self.setMouseTracking(True)
         self.drag_offset = QPoint()
         self.pointer_pos = QPoint(-1000, -1000)
@@ -328,11 +328,11 @@ class AnalogClock(QWidget):
 
     def set_clock_scale(self, scale, persist=True):
         self.clock_scale = max(0.7, min(1.6, float(scale)))
-        self.resize(round(380 * self.clock_scale), round(250 * self.clock_scale))
+        self.resize(round(380 * self.clock_scale), round(270 * self.clock_scale))
         self.settings_button.setGeometry(round(224*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
         self.close_button.setGeometry(round(268*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
         self.alarm_button.setGeometry(round(312*self.clock_scale), round(8*self.clock_scale), round(38*self.clock_scale), round(38*self.clock_scale))
-        self.water_button.setGeometry(round(198*self.clock_scale), round(208*self.clock_scale), round(112*self.clock_scale), round(32*self.clock_scale))
+        self.water_button.setGeometry(round(198*self.clock_scale), round(226*self.clock_scale), round(112*self.clock_scale), round(32*self.clock_scale))
         self.update()
         if persist:
             self.persist_settings()
@@ -502,9 +502,28 @@ class AnalogClock(QWidget):
             painter.drawEllipse(-4, -4, 8, 8)
             painter.restore()
 
-        flower(-28, -44, "#ed8eaa", 0.95)
-        flower(3, -60, "#f1c95f", 1.08)
-        flower(29, -36, "#a991d4", 0.92)
+        # Referanstaki gibi büyük, sevimli yeşil bitki yüzü
+        painter.setPen(QPen(blend_color("#27643b", "#887d45", wilt), 3))
+        painter.setBrush(blend_color("#65b94e", "#a5a05d", wilt))
+        painter.drawEllipse(-43, -87, 86, 82)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor("#ffffff"))
+        painter.drawEllipse(-24, -62, 18, 21)
+        painter.drawEllipse(7, -62, 18, 21)
+        painter.setBrush(QColor("#17251c"))
+        painter.drawEllipse(-18, -56, 9, 12)
+        painter.drawEllipse(13, -56, 9, 12)
+        painter.setBrush(QColor("#ffffff"))
+        painter.drawEllipse(-16, -55, 4, 4)
+        painter.drawEllipse(15, -55, 4, 4)
+        painter.setBrush(QColor(232, 112, 111, 150))
+        painter.drawEllipse(-33, -40, 13, 7)
+        painter.drawEllipse(20, -40, 13, 7)
+        painter.setPen(QPen(QColor("#243b24"), 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        if wilt > 0.05:
+            painter.drawArc(-9, -32, 20, 13, 20 * 16, 140 * 16)
+        else:
+            painter.drawArc(-10, -36, 21, 17, 200 * 16, 140 * 16)
         painter.restore()
         # Saksı, toprak ve dekoratif çizgiler
         painter.setPen(QPen(QColor("#9c5737"), 1))
