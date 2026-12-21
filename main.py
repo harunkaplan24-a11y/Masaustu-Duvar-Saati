@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 APP_NAME = "MasaustuDuvarSaati"
-RUN_KEY = r"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
 def startup_enabled():
@@ -143,9 +143,21 @@ class AlarmManager(QDialog):
         buttons.addWidget(add_button)
         buttons.addWidget(remove_button)
         layout.addLayout(buttons)
-        close_button = QPushButton("Kapat")
-        close_button.clicked.connect(self.accept)
+        activate_button = QPushButton("Alarmları etkinleştir ve saate dön")
+        activate_button.setStyleSheet(
+            "QPushButton{background:#286b50;color:white;border:0;border-radius:8px;"
+            "padding:10px;font:bold 12px 'Segoe UI';}"
+            "QPushButton:hover{background:#1e543e;}"
+        )
+        activate_button.clicked.connect(self.activate_alarms)
+        layout.addWidget(activate_button)
+        close_button = QPushButton("Sadece alarm sayfasını kapat")
+        close_button.clicked.connect(self.reject)
         layout.addWidget(close_button)
+
+    def activate_alarms(self):
+        self.parent().alarms_enabled = True
+        self.accept()
 
     def refresh_list(self):
         self.list_widget.clear()
@@ -182,7 +194,9 @@ class AnalogClock(QWidget):
         self.pointer_pos = QPoint(-1000, -1000)
         self.plant_sway = 0.0
         self.alarms = []
+        self.alarms_enabled = False
         self.fired_alarms = set()
+        self.hourly_chimes = set()
         self.active_popups = []
         self.setToolTip("Taşımak için sol tuşla sürükle • Alarm için saat simgesine tıkla")
         self.alarm_button = QPushButton("⏰", self)
@@ -217,13 +231,24 @@ class AnalogClock(QWidget):
         self.plant_sway = math.sin(time.monotonic() * 4.2) * 7.0 * strength
         self.update()
         now = datetime.now()
-        for alarm in self.alarms:
-            key = (now.date().isoformat(), alarm["time"])
-            if now.strftime("%H:%M") == alarm["time"] and key not in self.fired_alarms:
-                self.fired_alarms.add(key)
-                popup = AlarmPopup(alarm["note"])
+        # Her saat başında guguk kuşu penceresi bir kez gösterilir.
+        if now.minute == 0:
+            hourly_key = (now.date().isoformat(), now.hour)
+            if hourly_key not in self.hourly_chimes:
+                self.hourly_chimes.add(hourly_key)
+                popup = AlarmPopup("Guguk! Saat başı.")
                 self.active_popups.append(popup)
                 popup.destroyed.connect(lambda _=None, p=popup: self.active_popups.remove(p) if p in self.active_popups else None)
+
+        # Kullanıcı alarm sayfasından etkinleştirdikten sonra kişisel alarmlar çalışır.
+        if self.alarms_enabled:
+            for alarm in self.alarms:
+                key = (now.date().isoformat(), alarm["time"])
+                if now.strftime("%H:%M") == alarm["time"] and key not in self.fired_alarms:
+                    self.fired_alarms.add(key)
+                    popup = AlarmPopup(alarm["note"])
+                    self.active_popups.append(popup)
+                    popup.destroyed.connect(lambda _=None, p=popup: self.active_popups.remove(p) if p in self.active_popups else None)
 
     def paintEvent(self, event):
         side = min(self.width(), self.height())
