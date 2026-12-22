@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QApplication, QWidget, QMenu
 def enable_startup():
     if sys.platform != "win32":
         return
-    run_key = r"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+    run_key = r"Software\Microsoft\Windows\CurrentVersion\Run"
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, run_key, 0, winreg.KEY_SET_VALUE) as key:
             pythonw = sys.executable.replace("python.exe", "pythonw.exe")
