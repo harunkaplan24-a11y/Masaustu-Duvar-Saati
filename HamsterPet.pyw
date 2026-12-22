@@ -2,6 +2,8 @@ import sys
 import math
 import random
 import time
+import os
+import winreg
 from PySide6.QtCore import Qt, QTimer, QByteArray, QRectF
 from PySide6.QtGui import QPainter, QColor, QFont, QAction
 from PySide6.QtSvg import QSvgRenderer
@@ -9,6 +11,18 @@ from PySide6.QtWidgets import QApplication, QWidget, QMenu
 
 # Minik Hamster: masaustunde dolasan sevimli masaustu dostu.
 # PySide6 gerektirir. Hamster cizimi SVG olarak uygulamanin icindedir.
+
+def enable_startup():
+    if sys.platform != "win32":
+        return
+    run_key = r"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, run_key, 0, winreg.KEY_SET_VALUE) as key:
+            pythonw = sys.executable.replace("python.exe", "pythonw.exe")
+            command = f'"{pythonw}" "{os.path.abspath(__file__)}"'
+            winreg.SetValueEx(key, "MinikHamster", 0, winreg.REG_SZ, command)
+    except OSError:
+        pass
 
 FOODS = {
     "Ay cekirdegi 🌻": "🌻",
@@ -210,5 +224,6 @@ class HamsterPet(QWidget):
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     app.setApplicationName("Minik Hamster")
+    enable_startup()
     pet = HamsterPet()
     sys.exit(app.exec())
